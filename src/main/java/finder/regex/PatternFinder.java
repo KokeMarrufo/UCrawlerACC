@@ -4,7 +4,9 @@ import java.time.LocalDate;
 import java.time.Month;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -202,6 +204,150 @@ public final class PatternFinder {
         }
         return piece;
     }
+
+    /** Nouns that name what an amount is for: the head of a fee label ("Application Fee", "Deposit requirement"). */
+    private static final Pattern FEE_NOUN = Pattern.compile(
+            "(?i)\\b(?:fees?|tuition|deposits?|costs?|awards?|charges?|payments?|stipends?|funding|scholarships?|bursar(?:y|ies))\\b");
+    /** Where a label fragment ends: sentence punctuation, table bullets, or a number from a neighbouring cell. */
+    private static final Pattern LABEL_BREAK = Pattern.compile("[.;:*•|\\[\\]]|\\d");
+
+    /**
+     * The amounts on a page as one labelled line each: "Application fee: $120.75 · $168.25",
+     * "Program fee: $36,569.73 · $59,767.92", "Deposit requirement: $3,000". The label is the fee noun
+     * nearest before the amount (with one capitalised word before it and up to three after), so two
+     * amounts in a row (domestic and international columns) share the line. Each distinct amount is
+     * listed once, under the first label it appears with.
+     */
+    public static List<FeeLine> feeLines(String text, int limit) {
+        List<FeeLine> lines = new ArrayList<>();
+        if (text == null || text.isEmpty()) {
+            return lines;
+        }
+        Map<String, FeeLine> byLabel = new LinkedHashMap<>();
+        Set<Long> seenCents = new java.util.HashSet<>();
+        Matcher matcher = MONEY.matcher(text);
+        int previousEnd = -1;
+        String previousLabel = null;
+        while (matcher.find()) {
+            Double value = parseAmount(matcher.group());
+            String after = text.substring(matcher.end(), Math.min(text.length(), matcher.end() + 70));
+            if (LARGE_SUM.matcher(after).lookingAt()) {
+                continue; // "$35 million in scholarships" is about the university, not a fee
+            }
+            String gap = previousEnd < 0 ? "" : text.substring(previousEnd, matcher.start());
+            String label;
+            if (previousLabel != null && !gap.chars().anyMatch(Character::isLetter)) {
+                label = previousLabel; // the next column of the same row
+            } else {
+                label = feeLabel(text.substring(Math.max(previousEnd < 0 ? 0 : previousEnd, matcher.start() - 90),
+                        matcher.start()));
+                if (label == null) {
+                    label = labelAfter(after);
+                }
+            }
+            previousEnd = matcher.end();
+            previousLabel = label;
+            if (value == null || !seenCents.add(Math.round(value * 100))) {
+                continue;
+            }
+            FeeLine line = byLabel.get(label.toLowerCase(Locale.ROOT));
+            if (line == null) {
+                if (byLabel.size() >= limit) {
+                    continue;
+                }
+                line = new FeeLine(label, new ArrayList<>(), snippet(text, matcher.start(), matcher.end()));
+                byLabel.put(label.toLowerCase(Locale.ROOT), line);
+            }
+            line.amounts().add(formatAmount(value));
+        }
+        lines.addAll(byLabel.values());
+        return lines;
+    }
+
+    private static final Pattern LARGE_SUM = Pattern.compile("(?i)\\s*(?:million|billion)\\b");
+
+    /** "$21,716 Net funding per year": a fee noun in the first two words after the amount. */
+    static String labelAfter(String after) {
+        String fragment = LABEL_BREAK.split(after.replace("(", ".").replace(")", "."), 2)[0].trim();
+        String[] words = fragment.split("\\s+");
+        for (int i = 0; i < Math.min(2, words.length); i++) {
+            if (FEE_NOUN.matcher(words[i]).matches()) {
+                return tidy(words, 0, Math.min(words.length, i + 4));
+            }
+        }
+        return OTHER_AMOUNTS;
+    }
+
+    static final String OTHER_AMOUNTS = "Other amounts";
+
+    /** "…Canadian Diplomat International Application Fee" → "Application fee"; null without a fee noun. */
+    static String feeLabel(String before) {
+        String[] fragments = LABEL_BREAK.split(before, -1);
+        String fragment = "";
+        for (int i = fragments.length - 1; i >= 0; i--) {
+            if (fragments[i].chars().anyMatch(Character::isLetter)) {
+                fragment = fragments[i];
+                break;
+            }
+        }
+        String[] words = fragment.trim().split("\\s+");
+        int noun = -1;
+        for (int i = words.length - 1; i >= 0 && noun < 0; i--) {
+            if (FEE_NOUN.matcher(words[i].replaceAll("[^A-Za-z]", "")).matches()) {
+                noun = i;
+            }
+        }
+        if (noun < 0) {
+            return null;
+        }
+        int from = noun > 0 && !words[noun - 1].isEmpty() && Character.isUpperCase(words[noun - 1].charAt(0))
+                && words[noun - 1].chars().allMatch(Character::isLetter) ? noun - 1 : noun;
+        int to = Math.min(words.length, noun + 4);
+        return tidy(words, from, to);
+    }
+
+    /**
+     * Words from..to as a label in sentence case, stopping before an unclosed bracket
+     * ("Tuition per year (plus annual increase" → "Tuition per year").
+     */
+    private static String tidy(String[] words, int from, int to) {
+        StringBuilder label = new StringBuilder();
+        for (int i = from; i < to; i++) {
+            String word = words[i];
+            if (i > from && word.startsWith("(") && !word.endsWith(")")) {
+                break;
+            }
+            if (i > from && !word.equalsIgnoreCase("per") && finder.text.Tokens.isStopword(word.toLowerCase(Locale.ROOT))) {
+                break; // "Awards with a mean" → "Awards"
+            }
+            if (word.endsWith(")") && !word.contains("(")) {
+                word = word.substring(0, word.length() - 1);
+            }
+            boolean capitalised = word.length() > 1 && Character.isUpperCase(word.charAt(0))
+                    && word.substring(1).equals(word.substring(1).toLowerCase(Locale.ROOT));
+            label.append(label.isEmpty() ? "" : " ").append(i > from && capitalised ? word.toLowerCase(Locale.ROOT) : word);
+        }
+        String out = label.toString().replaceAll("[,(]+$", "").trim();
+        return out.isEmpty() ? OTHER_AMOUNTS : Character.toUpperCase(out.charAt(0)) + out.substring(1);
+    }
+
+    static Double parseAmount(String money) {
+        try {
+            return Double.parseDouble(money.replaceAll("[^0-9.]", ""));
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    /** $3000.00 → "$3,000"; $120.75 → "$120.75". */
+    static String formatAmount(double value) {
+        long cents = Math.round(value * 100);
+        return cents % 100 == 0 ? String.format(Locale.US, "$%,d", cents / 100)
+                : String.format(Locale.US, "$%,.2f", cents / 100.0);
+    }
+
+    /** One fee label with its distinct amounts in page order, and where the first one came from. */
+    public record FeeLine(String label, List<String> amounts, String snippet) {}
 
     /** A value found in the text, its parsed date (null when it is not a date) and where it came from. */
     public record Dated(String text, LocalDate date, String snippet) {

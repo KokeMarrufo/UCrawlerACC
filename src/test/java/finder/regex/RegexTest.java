@@ -231,4 +231,19 @@ class RegexTest {
         assertFalse(december.pastOn(LocalDate.of(2026, 12, 1)), "the deadline day itself is not past");
         assertFalse(fee.pastOn(LocalDate.of(2030, 1, 1)), "amounts are never past");
     }
+
+    @Test
+    void feesAreOneLabelledLinePerAmount() {
+        String ubc = "Fees Canadian Diplomat International Application Fee $120.75 $168.25 Tuition * Installments per "
+                + "year 3 Tuition per installment $12,189.91 $19,922.64 Program Fee $36,569.73 $59,767.92 Other Fees "
+                + "and Costs Student Fees (yearly) $1,203.20 (approx.) Costs of living offer (if admitted) Deposit "
+                + "requirement $3000.00 * Regular tuition. Application Fee $120.75 again. The school administers over "
+                + "$35 million in scholarships.";
+        List<String> lines = PatternFinder.feeLines(ubc, 8).stream()
+                .map(line -> line.label() + ": " + String.join(" · ", line.amounts())).toList();
+        assertEquals(List.of("Application fee: $120.75 · $168.25", "Tuition per installment: $12,189.91 · $19,922.64",
+                "Program fee: $36,569.73 · $59,767.92", "Student fees (yearly): $1,203.20", "Deposit requirement: $3,000"),
+                lines, "each amount once, under its label; '$35 million' is not a fee");
+        assertTrue(PatternFinder.feeLines(null, 8).isEmpty());
+    }
 }

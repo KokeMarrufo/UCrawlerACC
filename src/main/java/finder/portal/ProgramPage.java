@@ -73,7 +73,7 @@ final class ProgramPage {
         } else {
             contextList(out, "Deadlines", f.deadlines(), m.today(), false);
             foundChips(out, "Admission requirements", f.requirements(), null);
-            contextList(out, "Fees mentioned", f.amounts(), m.today(), false);
+            feeList(out, PatternFinder.feeLines(m.document().text(), 8));
             contextList(out, "Other dates", f.dates(), m.today(), true);
             foundChips(out, "Email the program", f.emails(), "mailto:");
             foundChips(out, "Call", f.phones(), "tel:");
@@ -213,6 +213,19 @@ final class ProgramPage {
      * Values with the words around them. Past dates are labelled, or left out with a count when
      * {@code hidePast} is set (old intake dates on a page are noise, an old deadline is a warning).
      */
+    /** One line per fee label: "Application fee $120.75 · $168.25"; where it came from is in the tooltip. */
+    private static void feeList(StringBuilder out, List<PatternFinder.FeeLine> lines) {
+        if (lines.isEmpty()) {
+            return;
+        }
+        out.append("<h3>Fees mentioned</h3><ul class=\"found fees\">");
+        for (PatternFinder.FeeLine line : lines) {
+            out.append("<li title=\"").append(escape(line.snippet())).append("\"><strong>").append(escape(line.label()))
+                    .append("</strong> ").append(escape(String.join(" · ", line.amounts()))).append("</li>");
+        }
+        out.append("</ul>");
+    }
+
     private static void contextList(StringBuilder out, String title, List<PatternFinder.Dated> values, LocalDate today,
                                     boolean hidePast) {
         int hidden = 0;
