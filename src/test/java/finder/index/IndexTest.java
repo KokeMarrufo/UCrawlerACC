@@ -63,6 +63,12 @@ class IndexTest {
         assertEquals(0, small.phraseCount(List.of("data", "science"), "d2"));
         assertEquals(0, small.phraseCount(List.of("data"), "d1"));
         assertEquals(0, small.phraseCount(List.of("data", "missing"), "d1"));
+
+        small.addDocument("d3", "big data science lab");
+        assertEquals(3, small.phraseTotal(List.of("data", "science")));
+        assertEquals(1, small.phraseTotal(List.of("science", "data")));
+        assertEquals(0, small.phraseTotal(List.of("missing", "data")));
+        assertEquals(0, small.phraseTotal(List.of("data")));
     }
 
     @Test

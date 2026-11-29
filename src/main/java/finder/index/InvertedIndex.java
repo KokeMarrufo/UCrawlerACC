@@ -155,6 +155,22 @@ public final class InvertedIndex {
         return count;
     }
 
+    /** {@link #phraseCount} summed over every document that contains the first word. */
+    public int phraseTotal(List<String> words) {
+        if (words == null || words.size() < 2) {
+            return 0;
+        }
+        Map<String, Posting> first = postings.get(normalize(words.get(0)));
+        if (first == null) {
+            return 0;
+        }
+        int total = 0;
+        for (String docId : first.keySet()) {
+            total += phraseCount(words, docId);
+        }
+        return total;
+    }
+
     /** Words of the query that occur nowhere in the index. */
     public List<String> missing(List<String> queryTokens) {
         List<String> out = new ArrayList<>();

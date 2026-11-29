@@ -112,8 +112,16 @@ class SearchServiceTest {
         assertEquals("glaciology", noPrefix.query());
         assertTrue(noPrefix.fix());
 
+        List<SearchService.Completion> phrase = search.complete("computer s", 8);
+        assertEquals("computer science", phrase.get(0).query());
+        assertTrue(phrase.get(0).together() >= 2, phrase.toString());
+        for (int i = 1; i < phrase.size(); i++) {
+            assertTrue(phrase.get(i - 1).together() >= phrase.get(i).together(), "ranked by words used together");
+        }
+        assertEquals(0, search.complete("comp", 5).get(0).together(), "a single word has nothing before it");
+
         List<SearchService.Completion> finished = search.complete("computr ", 5);
-        assertEquals(List.of(new SearchService.Completion("computer", 0, "computer", true)), finished);
+        assertEquals(List.of(new SearchService.Completion("computer", 0, 0, "computer", true)), finished);
         assertTrue(search.complete("computer ", 5).isEmpty());
         assertTrue(search.complete("", 5).isEmpty());
         assertTrue(search.complete("x".repeat(300), 5).isEmpty());

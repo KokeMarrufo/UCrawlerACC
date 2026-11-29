@@ -49,6 +49,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class SearchService {
     public static final int PAGE_SIZE = 10;
     public static final int MAX_QUERY_LENGTH = 200;
+    private static final int MAX_FIX_SUGGESTIONS = 4;
+    private static final int PHRASE_POOL = 30;
 
     private final AtomicReference<Engine> engine = new AtomicReference<>();
     private final SearchFrequency searchFrequency;
@@ -94,23 +96,40 @@ public final class SearchService {
         String fixedHead = headFix == null ? head : headFix.query() + " ";
         if (last.isEmpty()) {
             if (headFix != null) {
-                out.add(new Completion(headFix.query(), 0, headFix.query(), true));
+                out.add(new Completion(headFix.query(), 0, 0, headFix.query(), true));
             }
             return out;
         }
-        for (Trie.Completion completion : current.completion().completeWithCounts(last, limit)) {
-            out.add(new Completion(completion.word(), completion.count(), fixedHead + completion.word(), headFix != null));
+        List<String> fixedWords = Tokens.words(fixedHead);
+        String previous = fixedWords.isEmpty() ? null : fixedWords.get(fixedWords.size() - 1);
+        int wanted = headFix != null ? Math.min(limit, MAX_FIX_SUGGESTIONS) : limit;
+        int pool = previous == null ? wanted : Math.max(wanted, PHRASE_POOL);
+        for (Trie.Completion completion : current.completion().completeWithCounts(last, pool)) {
+            int together = previous == null ? 0
+                    : current.corpus().index().phraseTotal(List.of(previous, completion.word()));
+            out.add(new Completion(completion.word(), completion.count(), together,
+                    fixedHead + completion.word(), headFix != null));
+        }
+        if (previous != null) {
+            out = new ArrayList<>(MergeSort.sort(out, Comparator.comparingInt(Completion::together).reversed()));
+        }
+        if (out.size() > wanted) {
+            out = new ArrayList<>(out.subList(0, wanted));
         }
         if (out.isEmpty() && last.length() >= 3) {
             for (SpellChecker.Suggestion suggestion : current.spell().suggest(last, SpellChecker.MAX_DISTANCE, 3)) {
-                out.add(new Completion(suggestion.word(), suggestion.frequency(), fixedHead + suggestion.word(), true));
+                out.add(new Completion(suggestion.word(), suggestion.frequency(), 0, fixedHead + suggestion.word(), true));
             }
         }
         return out;
     }
 
-    /** One suggestion; {@code fix} is true when choosing it also corrects the spelling of what was typed. */
-    public record Completion(String word, int count, String query, boolean fix) {}
+    /**
+     * One suggestion. {@code count} is how often the word occurs in the pages, {@code together} how
+     * often it directly follows the previous typed word (completions are ranked by it, then by count),
+     * and {@code fix} is true when choosing it also corrects the spelling of what was typed.
+     */
+    public record Completion(String word, int count, int together, String query, boolean fix) {}
 
     public FrequencyCount.Result frequency(String word, String docId) {
         return engine.get().counts().count(word, docId);

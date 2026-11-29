@@ -182,6 +182,8 @@ class PortalFlowTest {
         assertTrue(complete.body().contains("\"word\":\"engineering\""), complete.body());
         HttpResponse<String> fix = ana.get("/api/complete?q=enginering");
         assertTrue(fix.body().contains("\"fix\":true"), fix.body());
+        HttpResponse<String> finished = ana.get("/api/complete?q=enginering+");
+        assertTrue(finished.body().startsWith("[{\"word\":\"engineering\""), finished.body());
 
         HttpResponse<String> filtered = ana.get("/app?q=science&uni=mcgill");
         assertTrue(filtered.body().contains("McGill"));

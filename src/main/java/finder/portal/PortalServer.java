@@ -640,12 +640,12 @@ public final class PortalServer {
             return;
         }
         StringBuilder json = new StringBuilder("[");
-        for (SearchService.Completion completion : search.complete(c.param("q"), 8)) {
+        for (SearchService.Completion completion : search.complete(c.query().getOrDefault("q", ""), 8)) {
             if (json.length() > 1) {
                 json.append(',');
             }
             json.append("{\"word\":").append(Web.jsonString(completion.word())).append(",\"count\":")
-                    .append(completion.count()).append(",\"query\":").append(Web.jsonString(completion.query()))
+                    .append(completion.count()).append(",\"together\":").append(completion.together()).append(",\"query\":").append(Web.jsonString(completion.query()))
                     .append(",\"fix\":").append(completion.fix()).append('}');
         }
         Web.json(c.ex, 200, json.append(']').toString());

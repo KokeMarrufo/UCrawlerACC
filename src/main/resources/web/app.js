@@ -81,7 +81,9 @@
           bold.textContent = item.word.slice(0, typed.length);
           word.appendChild(bold);
           word.appendChild(document.createTextNode(item.word.slice(typed.length)));
-          note.textContent = item.count + "× in program pages";
+          note.textContent = item.together
+            ? "“" + item.query + "” " + item.together + "× in program pages"
+            : item.count + "× in program pages";
         }
         li.appendChild(word);
         li.appendChild(note);
