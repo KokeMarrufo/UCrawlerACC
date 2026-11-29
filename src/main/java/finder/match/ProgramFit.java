@@ -146,7 +146,8 @@ public final class ProgramFit {
             int matches,
             Pick best,
             Double lowestTuition,
-            LocalDate earliestOpenDeadline) {}
+            LocalDate earliestOpenDeadline,
+            boolean partial) {}
 
     public record Result(
             List<Pick> picks,
@@ -358,6 +359,16 @@ public final class ProgramFit {
 
     /** Per university: how many picks, the best one, the lowest tuition and the earliest open deadline. */
     public static List<UniversitySummary> compare(Corpus corpus, List<Pick> ordered) {
+        return compare(corpus, ordered, pick -> true);
+    }
+
+    /**
+     * As {@link #compare(Corpus, List)}, but only a pick that {@code complete} accepts (one that
+     * mentions every search word, or the phrase) can be a university's best fit. When none does, the
+     * best partial pick is returned with {@code partial} set, so the page can say so instead of
+     * calling a program that never mentions "machine" the best fit for "machine learning".
+     */
+    public static List<UniversitySummary> compare(Corpus corpus, List<Pick> ordered, java.util.function.Predicate<Pick> complete) {
         Map<String, List<Pick>> byUniversity = new LinkedHashMap<>();
         corpus.universities().forEach(source -> byUniversity.put(source.id(), new ArrayList<>()));
         for (Pick pick : ordered) {
@@ -376,8 +387,16 @@ public final class ProgramFit {
                     earliest = pick.deadline().date();
                 }
             }
+            Pick best = null;
+            for (Pick pick : picks) {
+                if (complete.test(pick)) {
+                    best = pick;
+                    break;
+                }
+            }
+            boolean partial = best == null && !picks.isEmpty();
             out.add(new UniversitySummary(id, corpus.universityName(id), picks.size(),
-                    picks.isEmpty() ? null : picks.get(0), lowest, earliest));
+                    partial ? picks.get(0) : best, lowest, earliest, partial));
         });
         return MergeSort.sort(out, Comparator.comparingInt(UniversitySummary::matches).reversed());
     }

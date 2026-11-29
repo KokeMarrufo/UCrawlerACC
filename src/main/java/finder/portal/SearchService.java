@@ -323,19 +323,23 @@ public final class SearchService {
         }
         Map<String, Integer> facetsCount = new HashMap<>();
         Map<String, KeywordRanker.Signals> filtered = new HashMap<>();
+        java.util.Set<String> complete = new java.util.HashSet<>();
         for (Map.Entry<String, Integer> entry : all.entrySet()) {
             Program program = current.corpus().programById(entry.getKey());
             if (program == null || (evaluation != null && !fitById.containsKey(entry.getKey()))) {
                 continue;
             }
             facetsCount.merge(program.getUniversityId(), 1, Integer::sum);
-            if (request.universityId().isEmpty() || request.universityId().equals(program.getUniversityId())) {
-                int matched = 0;
-                for (String term : terms) {
-                    if (current.corpus().index().frequency(term, entry.getKey()) > 0) {
-                        matched++;
-                    }
+            int matched = 0;
+            for (String term : terms) {
+                if (current.corpus().index().frequency(term, entry.getKey()) > 0) {
+                    matched++;
                 }
+            }
+            if (matched == terms.size() || (phrase.size() > 1 && current.corpus().index().phraseCount(phrase, entry.getKey()) > 0)) {
+                complete.add(entry.getKey());
+            }
+            if (request.universityId().isEmpty() || request.universityId().equals(program.getUniversityId())) {
                 List<String> nameWords = Tokens.words(program.getName());
                 int inName = 0;
                 for (String term : terms) {
@@ -395,7 +399,8 @@ public final class SearchService {
                     current.corpus().facts(hit.docId()).requirements(), fitById.get(hit.docId())));
         }
         Fit fit = evaluation == null ? null
-                : new Fit(evaluation.excluded(), ProgramFit.compare(current.corpus(), evaluation.picks()));
+                : new Fit(evaluation.excluded(), ProgramFit.compare(current.corpus(), evaluation.picks(),
+                        pick -> complete.contains(pick.program().getId())));
         long micros = (System.nanoTime() - started) / 1_000;
         return new Result(query, "", terms, missing, correction, autoCorrected, alternatives, hits, total, page,
                 total == 0 ? 0 : pages, facets, micros, fit);

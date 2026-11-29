@@ -501,8 +501,14 @@ final class SearchPage {
                 out.append("<tr><td><span class=\"uni-badge u-").append(escape(row.universityId())).append("\">")
                         .append(escape(row.name())).append("</span></td><td>").append(row.matches()).append("</td><td>");
                 if (row.best() != null) {
+                    if (row.partial()) {
+                        out.append("<span class=\"muted small\">No program here mentions all your words.</span> Closest: ");
+                    }
                     out.append("<a href=\"").append(escape("/program?id=" + encode(row.best().program().getId())
                             + "&q=" + encode(m.q()))).append("\">").append(escape(row.best().program().getName())).append("</a>");
+                    if (row.partial()) {
+                        out.append(" <span class=\"pill muted\">partial</span>");
+                    }
                 } else {
                     out.append("<span class=\"muted\">none</span>");
                 }

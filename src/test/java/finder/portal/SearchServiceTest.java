@@ -73,6 +73,18 @@ class SearchServiceTest {
     }
 
     @Test
+    void onlyAProgramWithEveryWordCanBeAUniversitysBestFit() {
+        SearchService.Result result = fit("computer science", SearchService.Sort.FIT, Map.of());
+        Map<String, finder.match.ProgramFit.UniversitySummary> rows = new java.util.HashMap<>();
+        result.fit().comparison().forEach(row -> rows.put(row.universityId(), row));
+        assertFalse(rows.get("windsor").partial());
+        assertTrue(List.of("UW0000000001", "UW0000000002").contains(rows.get("windsor").best().program().getId()),
+                "both Windsor programs mention both words");
+        assertTrue(rows.get("mcgill").partial(), "MG0000000001 mentions only one of the two words");
+        assertEquals("MG0000000001", rows.get("mcgill").best().program().getId(), "still shown, labelled partial");
+    }
+
+    @Test
     void fitOrderKeepsTheBestMatchesFirstThenTheBestFit() {
         SearchService.Result result = fit("computer science", SearchService.Sort.FIT, Map.of());
         assertEquals(3, result.total(), "the fit order alone removes nothing");
