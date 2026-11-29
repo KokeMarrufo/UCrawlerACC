@@ -101,9 +101,23 @@ class IndexTest {
     @Test
     void topWordsComeFromAHeapAndSkipStopwords() {
         List<FrequencyCount.WordCount> top = FrequencyCount.topWords(
-                "thesis thesis thesis course course and the the the the research", 3);
-        assertEquals(List.of(new FrequencyCount.WordCount("thesis", 3), new FrequencyCount.WordCount("course", 2),
+                "thesis thesis thesis glacier glacier and the the the the research", 3);
+        assertEquals(List.of(new FrequencyCount.WordCount("thesis", 3), new FrequencyCount.WordCount("glacier", 2),
                 new FrequencyCount.WordCount("research", 1)), top);
+    }
+
+    @Test
+    void topicsSkipWordsEveryProgramPageUsesAndCourseCodes() {
+        String page = "Program requirements: full time program. Take CHL 398, CHL 401 and CHL 5004 in Epidemiology. "
+                + "FCE 69 counts. Epidemiology seminar on epidemiology methods. MBA 2027 intake; MBA cohort; MBA. "
+                + "IELTS 6.5 overall, IELTS required, ielts.";
+        List<String> words = FrequencyCount.topWords(page, 10).stream().map(FrequencyCount.WordCount::word).toList();
+        assertEquals("epidemiology", words.get(0));
+        for (String noise : List.of("program", "requirements", "full", "time", "chl", "fce")) {
+            assertFalse(words.contains(noise), noise + " in " + words);
+        }
+        assertTrue(words.contains("mba"), "a year after a word does not make it a course code");
+        assertTrue(words.contains("ielts"), "a decimal score is not a course number");
     }
 
     @Test

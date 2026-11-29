@@ -8,6 +8,9 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Frequency count: how many times a word occurs on one program page (one URL), read from the
@@ -15,6 +18,26 @@ import java.util.Map;
  * An unknown page is an error, not a count of zero.
  */
 public final class FrequencyCount {
+    /**
+     * Words every program page uses ("program", "full time", "requirements"). They are not stopwords
+     * for search, where "full-time" or "requirements" can matter, but they are never a page's topic.
+     */
+    static final Set<String> PAGE_STOPWORDS = Set.of(
+            "program", "programs", "programme", "graduate", "student", "students", "studies", "study",
+            "application", "applications", "apply", "applicant", "applicants", "admission", "admissions",
+            "requirement", "requirements", "required", "require", "must", "may", "will", "can", "also",
+            "time", "full", "part", "year", "years", "term", "terms", "deadline", "deadlines",
+            "information", "page", "webpage", "website", "please", "contact", "see", "more", "click",
+            "based", "after", "before", "within", "including", "per", "one", "two", "three", "new", "other",
+            "minimum", "average", "equivalent", "final", "available", "offered", "following",
+            "faculty", "department", "school", "university", "degree", "degrees", "course", "courses",
+            "master", "masters", "academic", "complete", "completed", "completion", "identified", "least", "last",
+            "mid", "four", "five", "additional", "level", "direct", "postdoctoral", "gps", "fgps", "sgs",
+            "ubc", "mcgill", "toronto", "waterloo", "windsor", "uwindsor", "alberta");
+    /** "CHL 398", "FCE 69", "COMP 8547": an upper-case code followed by a number that is not a year. */
+    private static final Pattern COURSE_CODE = Pattern.compile(
+            "\\b([A-Z]{2,4})\\s?(?!(?:19|20)\\d{2}\\b)\\d{2,4}[A-Z]?\\b(?![.,]\\d)");
+
     private final InvertedIndex index;
 
     public FrequencyCount(InvertedIndex index) {
@@ -54,15 +77,34 @@ public final class FrequencyCount {
     public static List<WordCount> topWords(String text, int k) {
         Map<String, Integer> counts = new HashMap<>();
         for (String word : Tokens.words(text)) {
-            if (word.length() > 2 && !Tokens.isStopword(word)) {
+            if (word.length() > 2 && !Tokens.isStopword(word) && !PAGE_STOPWORDS.contains(word)) {
                 counts.merge(word, 1, Integer::sum);
             }
         }
+        Map<String, Integer> codes = courseCodePrefixes(text);
         List<WordCount> all = new ArrayList<>();
-        counts.forEach((word, count) -> all.add(new WordCount(word, count)));
+        counts.forEach((word, count) -> {
+            // A word used mostly as a course-code prefix ("chl" in "CHL 398") is not a topic.
+            if (codes.getOrDefault(word, 0) * 2 < count) {
+                all.add(new WordCount(word, count));
+            }
+        });
         Comparator<WordCount> order = Comparator.comparingInt(WordCount::count)
                 .thenComparing(Comparator.comparing(WordCount::word).reversed());
         return BinaryHeap.of(all, order).popTop(k);
+    }
+
+    /** How often each folded word appears as the letters of a course code. */
+    static Map<String, Integer> courseCodePrefixes(String text) {
+        Map<String, Integer> codes = new HashMap<>();
+        if (text == null) {
+            return codes;
+        }
+        Matcher matcher = COURSE_CODE.matcher(text);
+        while (matcher.find()) {
+            codes.merge(Tokens.fold(matcher.group(1)), 1, Integer::sum);
+        }
+        return codes;
     }
 
     public record WordCount(String word, int count) {}
