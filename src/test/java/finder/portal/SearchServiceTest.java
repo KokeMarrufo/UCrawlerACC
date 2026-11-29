@@ -54,6 +54,49 @@ class SearchServiceTest {
         assertEquals(0, result.hits().get(2).termCounts().get("computer"));
     }
 
+    private SearchService.Result fit(String query, SearchService.Sort sort, Map<String, String> filters) {
+        finder.match.ProgramFit.Parsed parsed = finder.match.ProgramFit.parse(filters, java.time.LocalDate.now());
+        assertTrue(parsed.ok(), parsed.errors().toString());
+        return search.search(new SearchService.Request(query, "", "ana", sort, false, 1, false, parsed.request()));
+    }
+
+    @Test
+    void budgetFiltersRemoveProgramsKnownToBeOverBudgetAndExplainWhy() {
+        SearchService.Result result = fit("computer science", SearchService.Sort.RELEVANCE, Map.of("maxTuition", "8000"));
+        assertEquals(List.of("UW0000000002", "MG0000000001"), ids(result));
+        assertEquals(Map.of("over budget", 1), result.fit().excluded());
+        assertNotNull(result.hits().get(0).fit(), "each hit carries its fit breakdown for 'Why this rank?'");
+        Map<String, Integer> facets = new java.util.HashMap<>();
+        result.facets().forEach(f -> facets.put(f.universityId(), f.matches()));
+        assertEquals(1, facets.get("windsor"), "facets count only programs that fit");
+        assertNull(run("computer science").fit(), "no filters, no fit section");
+    }
+
+    @Test
+    void fitOrderKeepsTheBestMatchesFirstThenTheBestFit() {
+        SearchService.Result result = fit("computer science", SearchService.Sort.FIT, Map.of());
+        assertEquals(3, result.total(), "the fit order alone removes nothing");
+        assertEquals(2, result.hits().get(0).termCounts().values().stream().filter(n -> n > 0).count());
+        assertEquals("MG0000000001", result.hits().get(2).program().getId(), "mentions one word only, so last");
+        assertTrue(result.hits().get(0).fit().score() >= result.hits().get(1).fit().score(),
+                "among programs that mention both words, the better fit comes first");
+    }
+
+    @Test
+    void filtersWithoutSearchWordsBrowseEveryProgramThatFits() {
+        SearchService.Result result = fit("", SearchService.Sort.RELEVANCE, Map.of("maxTuition", "5000"));
+        assertTrue(result.ok());
+        assertTrue(result.browsing());
+        assertEquals(java.util.Set.of("MG0000000001", "MG0000000002", "MG0000000003"), java.util.Set.copyOf(ids(result)),
+                "public health publishes no tuition, so it is kept and flagged");
+        assertEquals(Map.of("over budget", 2), result.fit().excluded());
+        assertTrue(result.hits().stream().filter(h -> h.program().getId().equals("MG0000000002")).findFirst().orElseThrow()
+                .fit().flags().contains("Tuition not published"));
+        assertFalse(run("").ok(), "an empty search without filters still asks for words");
+        assertEquals("Unknown university filter.", search.search(new SearchService.Request("", "mars", null,
+                SearchService.Sort.FIT, false, 1, false)).error());
+    }
+
     @Test
     void universityFilterNarrowsResultsButFacetsCountEverySchool() {
         SearchService.Result result = search.search(new SearchService.Request("science", "mcgill", "ana",

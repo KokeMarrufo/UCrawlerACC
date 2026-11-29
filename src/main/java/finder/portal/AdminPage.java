@@ -19,7 +19,7 @@ final class AdminPage {
 
     record Model(List<ApplicationStore.Application> applications, Map<String, Integer> statusCounts,
                  Corpus corpus, Map<String, CrawlStatusStore.Entry> crawlStatus, CrawlService.Status crawl,
-                 FieldValidator.Report quality){}
+                 FieldValidator.Report quality) {}
 
     static String render(Page page, Model m) {
         StringBuilder out = new StringBuilder("<section class=\"pagehead\"><h1>Advisor desk</h1><p class=\"lead\">Review ")

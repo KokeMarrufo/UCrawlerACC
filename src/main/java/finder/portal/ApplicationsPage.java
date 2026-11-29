@@ -19,7 +19,7 @@ final class ApplicationsPage {
                 .append("Track every program you applied to. One application per program.</p></section>");
         if (applications.isEmpty()) {
             out.append("<div class=\"card empty\"><h2>You have not applied yet.</h2><p><a href=\"/app\">Search programs</a> or ")
-                    .append("let <a href=\"/match\">Program fit</a> build a shortlist, then apply from the program page.</p></div>");
+                    .append("<a href=\"/app?sort=fit&amp;openOnly=on\">see programs still taking applications</a>, then apply from the program page.</p></div>");
             return layout(page, out.toString());
         }
         out.append("<ol class=\"apps\">");

@@ -173,15 +173,34 @@ public final class SearchService {
         return ProgramFit.recommend(current.corpus(), current.spell(), request, today);
     }
 
-    public enum Sort { RELEVANCE, VALUE }
+    /** Result order: most relevant, best value (tuition, time, offer rate) or best fit for the filters. */
+    public enum Sort { RELEVANCE, VALUE, FIT }
 
+    /**
+     * One search. {@code fit} carries the "Fits my budget" filters (budget, residency, level, format,
+     * delivery, open deadline); null or empty means no filters.
+     */
     public record Request(String query, String universityId, String username, Sort sort, boolean international,
-                          int page, boolean exact) {
+                          int page, boolean exact, ProgramFit.Request fit) {
         public Request {
             query = query == null ? "" : query.trim();
             universityId = universityId == null ? "" : universityId.trim();
             sort = sort == null ? Sort.RELEVANCE : sort;
             page = Math.max(1, page);
+        }
+
+        public Request(String query, String universityId, String username, Sort sort, boolean international,
+                       int page, boolean exact) {
+            this(query, universityId, username, sort, international, page, exact, null);
+        }
+
+        /** True when the fit filters or the fit order apply to this search. */
+        public boolean fitting() {
+            return (fit != null && fit.filters()) || sort == Sort.FIT;
+        }
+
+        ProgramFit.Request fitOrAny() {
+            return fit == null ? ProgramFit.Request.any() : fit;
         }
 
         public static Request of(String query) {
@@ -201,7 +220,11 @@ public final class SearchService {
             List<Snippet.Part> snippet,
             ProgramProfile profile,
             WeightModel.ScoredProgram value,
-            List<String> requirements) {}
+            List<String> requirements,
+            ProgramFit.Pick fit) {}
+
+    /** What the fit filters did: programs left out by reason, and the per-university comparison. */
+    public record Fit(Map<String, Integer> excluded, List<ProgramFit.UniversitySummary> comparison) {}
 
     public record Facet(String universityId, String name, int matches) {}
 
@@ -218,15 +241,21 @@ public final class SearchService {
             int page,
             int pages,
             List<Facet> facets,
-            long micros) {
+            long micros,
+            Fit fit) {
 
         public boolean ok() {
             return error == null || error.isEmpty();
         }
 
+        /** True when there were no search words and the results are every program that fits the filters. */
+        public boolean browsing() {
+            return ok() && terms.isEmpty();
+        }
+
         static Result error(String query, String message) {
             return new Result(query, message, List.of(), List.of(), null, false, Map.of(), List.of(), 0, 1, 0,
-                    List.of(), 0);
+                    List.of(), 0, null);
         }
     }
 
@@ -234,8 +263,12 @@ public final class SearchService {
         long started = System.nanoTime();
         Engine current = engine.get();
         String query = request.query();
+        if (!request.universityId().isEmpty() && current.corpus().university(request.universityId()) == null) {
+            return Result.error(query, "Unknown university filter.");
+        }
         if (query.isEmpty()) {
-            return Result.error(query, "Type a program, subject or skill to search.");
+            return request.fitting() ? browse(current, request, started)
+                    : Result.error(query, "Type a program, subject or skill to search.");
         }
         if (query.length() > MAX_QUERY_LENGTH) {
             return Result.error(query.substring(0, 40) + "…", "That search is too long. Use a few keywords.");
@@ -245,9 +278,6 @@ public final class SearchService {
             return Result.error(query, Tokens.words(query).isEmpty()
                     ? "Use letters: each search word needs at least two."
                     : "Words like \u201cthe\u201d and \u201cof\u201d are in every page. Add a subject, for example data science.");
-        }
-        if (!request.universityId().isEmpty() && current.corpus().university(request.universityId()) == null) {
-            return Result.error(query, "Unknown university filter.");
         }
 
         SpellChecker.Correction correction = request.exact() ? null : current.spell().correct(terms);
@@ -275,11 +305,26 @@ public final class SearchService {
         }
 
         List<String> phrase = Tokens.words(autoCorrected ? correction.query() : query);
+        Map<String, ProgramFit.Pick> fitById = new HashMap<>();
+        ProgramFit.Evaluation evaluation = null;
+        if (request.fitting() && !all.isEmpty()) {
+            List<Program> pool = new ArrayList<>();
+            for (String id : all.keySet()) {
+                Program program = current.corpus().programById(id);
+                if (program != null) {
+                    pool.add(program);
+                }
+            }
+            evaluation = ProgramFit.evaluate(current.corpus(), pool, terms, request.fitOrAny(), LocalDate.now(), false);
+            for (ProgramFit.Pick pick : evaluation.picks()) {
+                fitById.put(pick.program().getId(), pick);
+            }
+        }
         Map<String, Integer> facetsCount = new HashMap<>();
         Map<String, KeywordRanker.Signals> filtered = new HashMap<>();
         for (Map.Entry<String, Integer> entry : all.entrySet()) {
             Program program = current.corpus().programById(entry.getKey());
-            if (program == null) {
+            if (program == null || (evaluation != null && !fitById.containsKey(entry.getKey()))) {
                 continue;
             }
             facetsCount.merge(program.getUniversityId(), 1, Integer::sum);
@@ -325,6 +370,11 @@ public final class SearchService {
                     .thenComparingDouble(hit -> valueScore(values.get(hit.docId())))
                     .thenComparing(KeywordRanker.ORDER);
             ranked = current.ranker().topBy(filtered, current.corpus().namesById(), page * PAGE_SIZE, byValue);
+        } else if (request.sort() == Sort.FIT && total > 0) {
+            Comparator<KeywordRanker.Hit> byFit = Comparator.comparingInt(KeywordRanker.Hit::matchedTerms)
+                    .thenComparingDouble(hit -> fitById.get(hit.docId()).score())
+                    .thenComparing(KeywordRanker.ORDER);
+            ranked = current.ranker().topBy(filtered, current.corpus().namesById(), page * PAGE_SIZE, byFit);
         } else {
             ranked = current.ranker().topBySignals(filtered, current.corpus().namesById(), page * PAGE_SIZE);
         }
@@ -341,11 +391,48 @@ public final class SearchService {
                     current.counts().counts(terms, hit.docId()),
                     Snippet.around(document.text(), termSet, 240),
                     current.corpus().profile(hit.docId()), values.get(hit.docId()),
-                    current.corpus().facts(hit.docId()).requirements()));
+                    current.corpus().facts(hit.docId()).requirements(), fitById.get(hit.docId())));
         }
+        Fit fit = evaluation == null ? null
+                : new Fit(evaluation.excluded(), ProgramFit.compare(current.corpus(), evaluation.picks()));
         long micros = (System.nanoTime() - started) / 1_000;
         return new Result(query, "", terms, missing, correction, autoCorrected, alternatives, hits, total, page,
-                total == 0 ? 0 : pages, facets, micros);
+                total == 0 ? 0 : pages, facets, micros, fit);
+    }
+
+    /**
+     * No search words but fit filters: every program that passes them, best fit first (the order
+     * comes from ProgramFit's MergeSort), with the same university facets and paging as a search.
+     */
+    private Result browse(Engine current, Request request, long started) {
+        ProgramFit.Evaluation evaluation = ProgramFit.evaluate(current.corpus(), current.corpus().programs(), List.of(),
+                request.fitOrAny(), LocalDate.now(), false);
+        Map<String, Integer> facetsCount = new HashMap<>();
+        List<ProgramFit.Pick> kept = new ArrayList<>();
+        for (ProgramFit.Pick pick : evaluation.picks()) {
+            String uni = pick.program().getUniversityId();
+            facetsCount.merge(uni, 1, Integer::sum);
+            if (request.universityId().isEmpty() || request.universityId().equals(uni)) {
+                kept.add(pick);
+            }
+        }
+        List<Facet> facets = new ArrayList<>();
+        current.corpus().universities().forEach(source ->
+                facets.add(new Facet(source.id(), source.shortName(), facetsCount.getOrDefault(source.id(), 0))));
+        int total = kept.size();
+        int pages = Math.max(1, (total + PAGE_SIZE - 1) / PAGE_SIZE);
+        int page = Math.min(request.page(), pages);
+        List<Hit> hits = new ArrayList<>();
+        for (ProgramFit.Pick pick : kept.subList(Math.min(total, (page - 1) * PAGE_SIZE), Math.min(total, page * PAGE_SIZE))) {
+            String id = pick.program().getId();
+            SearchDocument document = current.corpus().document(id);
+            hits.add(new Hit(pick.program(), document, current.corpus().universityName(pick.program().getUniversityId()),
+                    0, 0, 0, "", Map.of(), Snippet.around(document.text(), java.util.Set.of(), 240),
+                    current.corpus().profile(id), null, current.corpus().facts(id).requirements(), pick));
+        }
+        long micros = (System.nanoTime() - started) / 1_000;
+        return new Result("", "", List.of(), List.of(), null, false, Map.of(), hits, total, page, total == 0 ? 0 : pages,
+                facets, micros, new Fit(evaluation.excluded(), ProgramFit.compare(current.corpus(), evaluation.picks())));
     }
 
     private static double valueScore(WeightModel.ScoredProgram scored) {

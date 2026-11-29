@@ -27,7 +27,7 @@ final class ProgramPage {
                  PatternFinder.Facts facts, List<FrequencyCount.WordCount> topWords,
                  ApplicationStore.Application existing, Map<String, String> form,
                  Map<String, String> errors, Map<String, Integer> termCounts, String backQuery, List<String> startTerms,
-                 LocalDate today){}
+                 LocalDate today) {}
 
     static String render(Page page, Model m) {
         Program p = m.program();

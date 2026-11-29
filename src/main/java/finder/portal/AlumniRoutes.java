@@ -42,17 +42,27 @@ final class AlumniRoutes {
         if (!uni.isEmpty() && SourceRegistry.byId(uni) == null) {
             uni = "";
         }
-        SearchService.Sort sort = "value".equals(c.param("sort")) ? SearchService.Sort.VALUE : SearchService.Sort.RELEVANCE;
+        SearchService.Sort sort = switch (c.param("sort")) {
+            case "value" -> SearchService.Sort.VALUE;
+            case "fit" -> SearchService.Sort.FIT;
+            default -> SearchService.Sort.RELEVANCE;
+        };
+        Map<String, String> filters = SearchPage.filterValues(c.query());
+        ProgramFit.Parsed parsed = ProgramFit.parse(filters, LocalDate.now());
+        ProgramFit.Request fit = parsed.ok() ? parsed.request() : null;
+        SearchService.Request request = new SearchService.Request(q, uni, user.username(), sort,
+                fit != null && fit.international(), parseInt(c.param("page"), 1), "1".equals(c.param("exact")), fit);
         SearchService.Result result = null;
-        if (!q.isEmpty()) {
-            result = search.search(new SearchService.Request(q, uni, user.username(), sort, false,
-                    parseInt(c.param("page"), 1), "1".equals(c.param("exact"))));
+        if (!q.isEmpty() || request.fitting()) {
+            result = search.search(request);
         }
         String flash = "welcome".equals(c.param("flash")) ? "Welcome, " + user.firstName()
-                + ". Your alumni account is ready: search below or try Program fit." : null;
-        SearchPage.Model model = new SearchPage.Model(result, q, uni, sort, false, search.corpus().stats(),
+                + ". Your alumni account is ready: search below, and open \u201cFits my budget\u201d to filter by tuition and deadline."
+                : null;
+        SearchPage.Model model = new SearchPage.Model(result, q, uni, sort, filters, parsed.errors(), search.corpus().stats(),
                 search.recent(user.username()), search.trending(8), search.searchFrequency().totalSearches());
-        Web.html(c.ex, 200, SearchPage.render(c.page(q.isEmpty() ? "Search" : q, "search", flash, "ok"), model));
+        String title = !q.isEmpty() ? q : result != null ? "Programs that fit" : "Search";
+        Web.html(c.ex, 200, SearchPage.render(c.page(title, "search", flash, "ok"), model));
     }
 
     void programPage(Ctx c, Map<String, String> submitted, Map<String, String> errors) throws IOException {
@@ -112,26 +122,21 @@ final class AlumniRoutes {
         Web.redirect(c.ex, "/applications?flash=submitted&id=" + outcome.application().id());
     }
 
+    /**
+     * The old "Program fit" address. Its budget, level, format, delivery and deadline filters now
+     * live in the search results, so old links and bookmarks land there with the same filters.
+     */
     void matchPage(Ctx c) throws IOException {
-        AuthStore.User user = requireUser(c);
-        if (user == null) {
+        if (requireUser(c) == null) {
             return;
         }
-        LocalDate today = LocalDate.now();
-        Map<String, String> form = new HashMap<>(c.query());
-        Map<String, String> errors = Map.of();
-        ProgramFit.Result result = null;
-        if (form.containsKey("run")) {
-            ProgramFit.Parsed parsed = ProgramFit.parse(form, today);
-            errors = parsed.errors();
-            if (parsed.ok()) {
-                result = search.recommend(parsed.request(), today);
-            }
-        } else {
-            form.clear();
+        Map<String, String> filters = SearchPage.filterValues(c.query());
+        StringBuilder target = new StringBuilder("/app?q=").append(Web.encode(c.param("interests")));
+        if (!c.param("uni").isEmpty()) {
+            target.append("&uni=").append(Web.encode(c.param("uni")));
         }
-        FitPage.Model model = new FitPage.Model(form, errors, result, search.corpus().stats(), today);
-        Web.html(c.ex, errors.isEmpty() ? 200 : 422, FitPage.render(c.page("Program fit", "match"), model));
+        target.append("&sort=fit").append(SearchPage.filterQuery(filters));
+        Web.redirect(c.ex, target.toString());
     }
 
     void applicationsPage(Ctx c) throws IOException {

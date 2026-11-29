@@ -230,9 +230,20 @@ class PortalFlowTest {
                 "a second submission with a bad field still explains why it was refused");
         assertEquals(1, server.applications().all().size());
 
-        HttpResponse<String> fit = ana.get("/match?run=1&interests=computer+science&maxTuition=30000&residency=domestic");
+        HttpResponse<String> oldFit = ana.get("/match?run=1&interests=computer+science&maxTuition=30000&residency=domestic");
+        assertEquals(303, oldFit.statusCode(), "Program fit is part of search now; old links redirect");
+        assertEquals("/app?q=computer+science&sort=fit&maxTuition=30000", ana.location(oldFit));
+        HttpResponse<String> fit = ana.get(ana.location(oldFit));
         assertEquals(200, fit.statusCode());
-        assertTrue(fit.body().contains("Across universities"));
+        assertTrue(fit.body().contains("<details class=\"fitpanel card\" open>"), "the filters sit in the results");
+        assertTrue(fit.body().contains("Compare universities"));
+        assertTrue(fit.body().contains("% fit</strong> = ("), "Why this rank? shows the fit breakdown");
+        assertFalse(fit.body().contains("href=\"/match\""), "no separate Program fit page in the navigation");
+        HttpResponse<String> browse = ana.get("/app?sort=fit&openOnly=on&level=master");
+        assertTrue(browse.body().contains("fit your filters"), "filters alone list every program that fits");
+        HttpResponse<String> badBudget = ana.get("/app?q=data&maxTuition=lots");
+        assertEquals(200, badBudget.statusCode());
+        assertTrue(badBudget.body().contains("aria-invalid=\"true\""), "a bad budget is shown on its field");
 
         assertEquals(403, ana.get("/admin").statusCode(), "alumni cannot open the advisor desk");
 
@@ -261,7 +272,7 @@ class PortalFlowTest {
         pages.add(new Browser(server).get("/").body());
         pages.add(new Browser(server).get("/?tab=signup").body());
         for (String path : List.of("/app", "/app?q=enginering", "/app?q=zzzqqq", "/program?id=" + programId + "&q=data",
-                "/match", "/match?run=1&interests=data", "/applications")) {
+                "/app?sort=fit&maxTuition=20000&openOnly=on", "/app?q=data&sort=fit&level=master", "/applications")) {
             pages.add(alumni.get(path).body());
         }
         pages.add(advisor.get("/admin").body());

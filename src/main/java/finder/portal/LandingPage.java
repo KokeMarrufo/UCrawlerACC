@@ -16,7 +16,7 @@ final class LandingPage {
 
     record Model(String csrf, String tab, String loginError, String username, Map<String, String> signup,
                  Map<String, String> signupErrors, String notice, List<Corpus.UniversityStats> stats,
-                 int programs, int savedPages, int terms){}
+                 int programs, int savedPages, int terms) {}
 
     static String render(Page page, Model m) {
         StringBuilder out = new StringBuilder();
@@ -33,7 +33,7 @@ final class LandingPage {
         out.append("</ul><ul class=\"ticks\">")
                 .append("<li>Search the official program pages, with suggestions and spelling fixes as you type</li>")
                 .append("<li>See deadlines, fees, requirements and contacts pulled from each page</li>")
-                .append("<li>Program fit compares schools on your budget and timeline</li></ul>")
+                .append("<li>Filter results by tuition budget, level and open deadlines, and compare schools side by side</li></ul>")
                 .append("<p class=\"muted small\">").append(m.savedPages()).append(" program pages saved for offline use</p></div>");
 
         boolean signup = "signup".equals(m.tab());

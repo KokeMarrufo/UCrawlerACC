@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  * deadlines, other dates, dollar amounts, contact emails and phone numbers, links, and admission
  * requirements (minimum GPA, IELTS/TOEFL scores). Program pages list them under "From the official
  * page", result cards show the requirements, and the deadline feeds the result card, the program
- * facts and Program fit when a catalog has no deadline column.
+ * facts and the "Fits my budget" filters when a catalog has no deadline column.
  */
 public final class PatternFinder {
 

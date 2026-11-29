@@ -254,7 +254,7 @@
       label.textContent = live.length === 1 ? "Check this spelling:" : "Check these spellings:";
       note.appendChild(label);
       live.forEach(function (issue) {
-        issue.suggestions.slice(0, 2).forEach(function (word) {
+        issue.suggestions.slice(0, 1).forEach(function (word) {
           var chip = document.createElement("button");
           chip.type = "button";
           chip.className = "chip soft small fixchip";

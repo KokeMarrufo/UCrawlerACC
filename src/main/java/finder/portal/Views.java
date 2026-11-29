@@ -39,7 +39,6 @@ final class Views {
         if (page.user() != null) {
             out.append("<nav class=\"mainnav\" aria-label=\"Main\">");
             nav(out, page, "search", "/app", "Search");
-            nav(out, page, "match", "/match", "Program fit");
             if (!page.user().isAdmin()) {
                 nav(out, page, "applications", "/applications", "My applications");
             } else {

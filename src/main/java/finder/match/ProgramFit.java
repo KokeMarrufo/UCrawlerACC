@@ -22,7 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * "Program fit": compares programs across every university against what an alumnus says they
+ * "Fits my budget": compares programs across every university against what an alumnus says they
  * need: interests, a tuition budget, residency, delivery mode, course or thesis, level, and
  * whether applications must still be open.
  *
@@ -44,7 +44,9 @@ import java.util.Map;
  * admission = (rate − minRate) / (maxRate − minRate), rate = offers / applications
  * </pre>
  * The picks are ordered by {@link MergeSort} (stable), and a per-university comparison
- * summarises the best match, cheapest tuition and earliest open deadline at each school.
+ * summarises the best match, cheapest tuition and earliest open deadline at each school. The
+ * portal applies these filters and scores to the programs a search matched ({@link #evaluate}),
+ * inside the search results; there is no separate page for it.
  */
 public final class ProgramFit {
     public static final double W_INTEREST = 0.45;
@@ -68,6 +70,11 @@ public final class ProgramFit {
 
         public static Request any() {
             return new Request("", null, false, null, null, null, false, "", DEFAULT_LIMIT);
+        }
+
+        /** True when at least one hard filter (budget, level, format, delivery, open deadline) is set. */
+        public boolean filters() {
+            return maxTuition != null || delivery != null || format != null || level != null || openOnly;
         }
     }
 
@@ -120,6 +127,9 @@ public final class ProgramFit {
             ProgramProfile profile,
             double score,
             double interest,
+            double cost,
+            double deadlineScore,
+            double admission,
             int interestHits,
             Double tuition,
             ProgramProfile.Deadline deadline,
@@ -158,14 +168,39 @@ public final class ProgramFit {
                 meaningful.add(term);
             }
         }
+        List<Program> pool = new ArrayList<>();
+        for (Program program : corpus.programs()) {
+            if (req.universityId().isBlank() || req.universityId().equals(program.getUniversityId())) {
+                pool.add(program);
+            }
+        }
+        Evaluation evaluation = evaluate(corpus, pool, meaningful, req, now, true);
+        List<Pick> ordered = evaluation.picks();
+        List<UniversitySummary> comparison = compare(corpus, ordered);
+        int limit = req.limit() <= 0 ? DEFAULT_LIMIT : req.limit();
+        List<Pick> shown = ordered.size() > limit ? List.copyOf(ordered.subList(0, limit)) : ordered;
+        return new Result(shown, ordered.size(), evaluation.considered(), evaluation.excluded(), comparison, meaningful,
+                correction);
+    }
 
+    /** Every program that passed the filters, best fit first, and how many were left out and why. */
+    public record Evaluation(List<Pick> picks, int considered, Map<String, Integer> excluded) {}
+
+    /**
+     * The fit filters and score over a given pool of programs, e.g. the pages a search matched.
+     * {@code interestTerms} are the (already corrected, stopword-free) words the alumnus cares about;
+     * with {@code requireEveryInterestWord}, when some programs mention every word only those are kept.
+     * Cost is O(P·T) index lookups for P programs and T words, plus O(P log P) for the MergeSort.
+     */
+    public static Evaluation evaluate(Corpus corpus, List<Program> pool, List<String> interestTerms, Request request,
+                                      LocalDate today, boolean requireEveryInterestWord) {
+        Request req = request == null ? Request.any() : request;
+        LocalDate now = today == null ? LocalDate.now() : today;
+        List<String> meaningful = interestTerms == null ? List.of() : interestTerms;
         Map<String, Integer> excluded = new LinkedHashMap<>();
         List<Candidate> candidates = new ArrayList<>();
         int considered = 0;
-        for (Program program : corpus.programs()) {
-            if (!req.universityId().isBlank() && !req.universityId().equals(program.getUniversityId())) {
-                continue;
-            }
+        for (Program program : pool) {
             considered++;
             ProgramProfile profile = corpus.profile(program.getId());
             if (profile == null) {
@@ -220,7 +255,7 @@ public final class ProgramFit {
                     meaningful.isEmpty() ? 0 : (double) found / meaningful.size(),
                     corpus.index().phraseCount(meaningful, program.getId()) > 0, nameScore));
         }
-        if (meaningful.size() > 1 && candidates.stream().anyMatch(c -> c.coverage() == 1.0)) {
+        if (requireEveryInterestWord && meaningful.size() > 1 && candidates.stream().anyMatch(c -> c.coverage() == 1.0)) {
             int before = candidates.size();
             candidates.removeIf(c -> c.coverage() < 1.0);
             excluded.merge("only some interest words", before - candidates.size(), Integer::sum);
@@ -297,18 +332,14 @@ public final class ProgramFit {
             double score = ((useInterest ? W_INTEREST * interest : 0) + W_COST * cost
                     + W_DEADLINE * deadlineScore + W_ADMISSION * admission) / weightSum;
             picks.add(new Pick(candidate.program(), corpus.document(candidate.program().getId()), candidate.profile(),
-                    score, interest, candidate.hits(), candidate.tuition(), candidate.deadline(),
+                    score, interest, cost, deadlineScore, admission, candidate.hits(), candidate.tuition(), candidate.deadline(),
                     List.copyOf(reasons), List.copyOf(flags)));
         }
 
         List<Pick> ordered = MergeSort.sort(picks, Comparator.comparingDouble(Pick::score).reversed()
                 .thenComparing(Comparator.comparingInt(Pick::interestHits).reversed())
                 .thenComparing(pick -> pick.program().getName()));
-
-        List<UniversitySummary> comparison = compare(corpus, ordered);
-        int limit = req.limit() <= 0 ? DEFAULT_LIMIT : req.limit();
-        List<Pick> shown = ordered.size() > limit ? List.copyOf(ordered.subList(0, limit)) : ordered;
-        return new Result(shown, ordered.size(), considered, excluded, comparison, meaningful, correction);
+        return new Evaluation(ordered, considered, excluded);
     }
 
     static boolean deliveryFits(Delivery offered, Delivery wanted) {
@@ -321,7 +352,8 @@ public final class ProgramFit {
         return offered == wanted;
     }
 
-    private static List<UniversitySummary> compare(Corpus corpus, List<Pick> ordered) {
+    /** Per university: how many picks, the best one, the lowest tuition and the earliest open deadline. */
+    public static List<UniversitySummary> compare(Corpus corpus, List<Pick> ordered) {
         Map<String, List<Pick>> byUniversity = new LinkedHashMap<>();
         corpus.universities().forEach(source -> byUniversity.put(source.id(), new ArrayList<>()));
         for (Pick pick : ordered) {
