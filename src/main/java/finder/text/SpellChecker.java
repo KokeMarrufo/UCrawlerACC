@@ -34,6 +34,7 @@ public final class SpellChecker {
 
     /** A suggestion for free text must occur at least this often in the pages. */
     public static final int MIN_TEXT_SUGGESTION_COUNT = 5;
+    private static final java.util.regex.Pattern SENTENCE_BREAK = java.util.regex.Pattern.compile("[.!?:\\n]");
     private static final java.util.regex.Pattern TEXT_WORD = java.util.regex.Pattern.compile("[A-Za-z][A-Za-z']*");
 
     private static final String[][] INFLECTIONS = {
@@ -160,12 +161,12 @@ public final class SpellChecker {
             return issues;
         }
         java.util.regex.Matcher matcher = TEXT_WORD.matcher(text);
-        int sentenceStart = 0;
+        int previousEnd = -1;
         while (matcher.find() && issues.size() < maxIssues) {
             String raw = matcher.group();
-            boolean startsSentence = text.substring(sentenceStart, matcher.start()).isBlank()
-                    || text.substring(0, matcher.start()).matches("(?s).*[.!?:\\n]\\s*$");
-            sentenceStart = matcher.end();
+            // Only the gap since the previous word is looked at, so the whole text is read once: O(n).
+            boolean startsSentence = previousEnd < 0 || SENTENCE_BREAK.matcher(text.substring(previousEnd, matcher.start())).find();
+            previousEnd = matcher.end();
             if (raw.length() < 3 || raw.contains("'") || hasInnerCapital(raw)
                     || (!startsSentence && Character.isUpperCase(raw.charAt(0)))) {
                 continue;
