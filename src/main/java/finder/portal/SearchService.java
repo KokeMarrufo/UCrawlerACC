@@ -108,15 +108,41 @@ public final class SearchService {
         int pool = previous == null ? wanted : Math.max(wanted, PHRASE_POOL);
         boolean headChanged = headFix != null;
 
+        SpellChecker spell = current.spell();
+        // The typed word itself may be a typo that happens to occur on a page ("compter", once,
+        // next to "computer", hundreds of times): offer the likely word first, never the typo.
         for (Trie.Completion completion : current.completion().completeWithCounts(last, pool)) {
-            out.add(completion(current, previous, fixedHead, completion.word(), completion.count(), headChanged));
+            if (!isNoise(spell, completion.word())) {
+                out.add(completion(current, previous, fixedHead, completion.word(), completion.count(), headChanged));
+            }
+        }
+        SpellChecker.Suggestion intended = out.isEmpty() ? spell.likelyIntended(last) : null;
+        if (intended != null) {
+            for (Trie.Completion completion : current.completion().completeWithCounts(intended.word(), pool)) {
+                if (!isNoise(spell, completion.word())) {
+                    out.add(completion(current, previous, fixedHead, completion.word(), completion.count(), true));
+                }
+            }
         }
         boolean exactFollows = out.stream().anyMatch(c -> c.together() > 0);
         if (last.length() >= FUZZY_MIN_PREFIX && (out.isEmpty() || (previous != null && !exactFollows))) {
             List<Completion> fuzzy = new ArrayList<>();
-            for (Trie.Match match : current.corpus().vocabulary().trie().fuzzyCompletions(last, 1, pool)) {
-                fuzzy.add(completion(current, previous, fixedHead, match.word(), match.count(),
-                        headChanged || match.distance() > 0));
+            // First choice: completions of whole words one edit away ("lern" -> learn -> learning).
+            for (String word : oneEditWords(spell, last)) {
+                for (Trie.Completion completion : current.completion().completeWithCounts(word, pool)) {
+                    if (!isNoise(spell, completion.word())) {
+                        fuzzy.add(completion(current, previous, fixedHead, completion.word(), completion.count(), true));
+                    }
+                }
+            }
+            // Only when no whole word is one edit away: prefixes within one edit ("machin" -> machine…).
+            if (fuzzy.isEmpty()) {
+                for (Trie.Match match : current.corpus().vocabulary().trie().fuzzyCompletions(last, 1, pool)) {
+                    if (!isNoise(spell, match.word())) {
+                        fuzzy.add(completion(current, previous, fixedHead, match.word(), match.count(),
+                                headChanged || match.distance() > 0));
+                    }
+                }
             }
             if (out.isEmpty() || fuzzy.stream().anyMatch(c -> c.together() > 0)) {
                 out = fuzzy;
@@ -127,6 +153,11 @@ public final class SearchService {
                 out.add(completion(current, previous, fixedHead, suggestion.word(), suggestion.frequency(), true));
             }
         }
+        if (out.stream().anyMatch(c -> c.count() > 1)) {
+            // A word seen once ("computerfacilities", two words run together on one page) is dropped
+            // when real completions exist.
+            out.removeIf(c -> c.count() <= 1);
+        }
         if (previous != null) {
             if (out.stream().anyMatch(c -> c.together() > 0)) {
                 out = new ArrayList<>(out.stream().filter(c -> c.together() > 0).toList());
@@ -135,6 +166,26 @@ public final class SearchService {
         }
         if (out.size() > wanted) {
             out = new ArrayList<>(out.subList(0, wanted));
+        }
+        return out;
+    }
+
+    /** Stopwords ("the" -> their, they) and probable page typos are never offered as completions. */
+    private static boolean isNoise(SpellChecker spell, String word) {
+        return Tokens.isStopword(word) || spell.likelyIntended(word) != null;
+    }
+
+    /**
+     * Known words one edit from {@code typed} with the same first letter, most frequent first, at most
+     * three: the corrections whose completions are offered for a mistyped prefix.
+     */
+    private static List<String> oneEditWords(SpellChecker spell, String typed) {
+        List<String> out = new ArrayList<>();
+        for (SpellChecker.Suggestion suggestion : MergeSort.sort(spell.suggest(typed, 1, 20),
+                Comparator.comparingInt(SpellChecker.Suggestion::frequency).reversed())) {
+            if (suggestion.word().charAt(0) == typed.charAt(0) && !isNoise(spell, suggestion.word()) && out.size() < 3) {
+                out.add(suggestion.word());
+            }
         }
         return out;
     }

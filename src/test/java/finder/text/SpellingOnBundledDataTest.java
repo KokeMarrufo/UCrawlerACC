@@ -59,6 +59,24 @@ class SpellingOnBundledDataTest {
     }
 
     @Test
+    void completionNeverOffersPageTyposStopwordsOrFarFetchedPrefixes(@TempDir Path dir) {
+        SearchService search = new SearchService(corpus, new SearchFrequency(dir.resolve("f.tsv")));
+        List<String> compter = words(search.complete("compter", 6));
+        assertEquals("computer", compter.get(0), "a once-seen page typo is replaced by the word it stands for");
+        assertFalse(compter.contains("compter"));
+        List<String> lern = words(search.complete("lern", 6));
+        assertEquals("learning", lern.get(0));
+        for (String unrelated : List.of("length", "lenses", "dernieres")) {
+            assertFalse(lern.contains(unrelated), "a whole word one edit away beats fuzzy prefixes: " + lern);
+        }
+        List<String> the = words(search.complete("the", 6));
+        for (String stopword : List.of("the", "their", "they", "them", "there", "these")) {
+            assertFalse(the.contains(stopword), "stopwords are not completions: " + the);
+        }
+        assertEquals("machine", words(search.complete("mach", 6)).get(0), "plain prefixes are unchanged");
+    }
+
+    @Test
     void aQueryWithOneMisspelledWordRunsTheCorrectedQuery(@TempDir Path dir) {
         SearchService search = new SearchService(corpus, new SearchFrequency(dir.resolve("f.tsv")));
         SearchService.Result result = search.search(SearchService.Request.of("data scince"));
