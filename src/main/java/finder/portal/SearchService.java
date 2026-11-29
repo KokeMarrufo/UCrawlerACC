@@ -3,166 +3,317 @@ package finder.portal;
 import finder.crawl.Program;
 import finder.index.FrequencyCount;
 import finder.index.SearchFrequency;
+import finder.match.ProgramFit;
 import finder.rank.KeywordRanker;
+import finder.rank.MergeSort;
 import finder.rank.WeightModel;
-import finder.rank.WeightedMergeSort;
+import finder.text.Snippet;
 import finder.text.SpellChecker;
 import finder.text.Tokens;
+import finder.text.Trie;
 import finder.text.WordCompletion;
 import finder.universities.Corpus;
+import finder.universities.ProgramProfile;
+import finder.universities.SearchDocument;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Portal search: inverted index, heap ranking, optional weighted mergesort,
- * word completion, spell check when nothing matches, and a saved search count.
+ * The one search bar of the portal, wired through every text feature:
+ *
+ * <ol>
+ *   <li>word completion (trie, ranked by corpus frequency) while typing;</li>
+ *   <li>query words → inverted index → occurrence count per program page;</li>
+ *   <li>optional university filter, applied to the index scores before ranking;</li>
+ *   <li>top results popped from a binary heap, ordered by query words matched, words in the
+ *       program name, phrase matches and total occurrences (or re-ordered by the weighted mergesort when the
+ *       "best value" sort is chosen);</li>
+ *   <li>per-result frequency count of each query word on that page;</li>
+ *   <li>spell checking: unknown words get a "did you mean" by edit distance, and when nothing
+ *       matches the corrected query runs automatically;</li>
+ *   <li>search frequency: the query is counted and added to the user's recent searches.</li>
+ * </ol>
+ *
+ * The index and dictionaries live in one immutable {@link Engine}; a finished crawl swaps it
+ * atomically, so searches running at that moment finish on the old data.
  */
 public final class SearchService {
-    private final Corpus corpus;
+    public static final int PAGE_SIZE = 10;
+    public static final int MAX_QUERY_LENGTH = 200;
+
+    private final AtomicReference<Engine> engine = new AtomicReference<>();
     private final SearchFrequency searchFrequency;
-    private final FrequencyCount frequencyCount;
-    private final SpellChecker spellChecker;
-    private final WordCompletion wordCompletion;
-    private final KeywordRanker keywordRanker = new KeywordRanker();
 
     public SearchService(Corpus corpus, SearchFrequency searchFrequency) {
-        this.corpus = corpus;
         this.searchFrequency = searchFrequency;
-        this.frequencyCount = new FrequencyCount(corpus.index());
-        this.spellChecker = new SpellChecker(corpus.vocabulary());
-        this.wordCompletion = new WordCompletion(corpus.vocabulary());
+        swap(corpus);
+    }
+
+    public void swap(Corpus corpus) {
+        engine.set(new Engine(corpus));
     }
 
     public Corpus corpus() {
-        return corpus;
+        return engine.get().corpus();
+    }
+
+    public SpellChecker spellChecker() {
+        return engine.get().spell();
     }
 
     public SearchFrequency searchFrequency() {
         return searchFrequency;
     }
 
-    public List<String> complete(String prefix) {
-        return wordCompletion.complete(prefix);
+    /**
+     * Suggestions while the user types: "machine lea" → "machine learning". The last word is
+     * completed from the trie. Finished words that are not in the dictionary are corrected, and
+     * when the last word has no completion at all it is corrected by edit distance instead, so
+     * "machne lea" offers "machine learning" and "enginering" offers "engineering".
+     */
+    public List<Completion> complete(String typed, int limit) {
+        List<Completion> out = new ArrayList<>();
+        if (typed == null || typed.isBlank() || typed.length() > MAX_QUERY_LENGTH) {
+            return out;
+        }
+        Engine current = engine.get();
+        int cut = typed.lastIndexOf(' ');
+        String head = cut < 0 ? "" : typed.substring(0, cut + 1);
+        String last = WordCompletion.normalize(typed.substring(cut + 1));
+        List<String> headWords = Tokens.words(head);
+        SpellChecker.Correction headFix = headWords.isEmpty() ? null : current.spell().correct(headWords);
+        String fixedHead = headFix == null ? head : headFix.query() + " ";
+        if (last.isEmpty()) {
+            if (headFix != null) {
+                out.add(new Completion(headFix.query(), 0, headFix.query(), true));
+            }
+            return out;
+        }
+        for (Trie.Completion completion : current.completion().completeWithCounts(last, limit)) {
+            out.add(new Completion(completion.word(), completion.count(), fixedHead + completion.word(), headFix != null));
+        }
+        if (out.isEmpty() && last.length() >= 3) {
+            for (SpellChecker.Suggestion suggestion : current.spell().suggest(last, SpellChecker.MAX_DISTANCE, 3)) {
+                out.add(new Completion(suggestion.word(), suggestion.frequency(), fixedHead + suggestion.word(), true));
+            }
+        }
+        return out;
     }
 
-    public FrequencyCount.Result frequency(String word, String url) {
-        return frequencyCount.count(word, url);
+    /** One suggestion; {@code fix} is true when choosing it also corrects the spelling of what was typed. */
+    public record Completion(String word, int count, String query, boolean fix) {}
+
+    public FrequencyCount.Result frequency(String word, String docId) {
+        return engine.get().counts().count(word, docId);
     }
 
-    public SearchOutcome search(String rawQuery, boolean weighted, WeightModel.Weights weights) throws IOException {
-        if (rawQuery == null || rawQuery.isBlank()) {
-            return SearchOutcome.emptyQuery();
+    public List<FrequencyCount.WordCount> topWords(String docId, int k) {
+        SearchDocument document = engine.get().corpus().document(docId);
+        return document == null ? List.of() : FrequencyCount.topWords(document.text(), k);
+    }
+
+    public List<SearchFrequency.Entry> trending(int k) {
+        return searchFrequency.trending(k);
+    }
+
+    public List<String> recent(String username) {
+        return searchFrequency.recent(username);
+    }
+
+    public ProgramFit.Result recommend(ProgramFit.Request request, LocalDate today) {
+        Engine current = engine.get();
+        return ProgramFit.recommend(current.corpus(), current.spell(), request, today);
+    }
+
+    public enum Sort { RELEVANCE, VALUE }
+
+    public record Request(String query, String universityId, String username, Sort sort, boolean international,
+                          int page, boolean exact) {
+        public Request {
+            query = query == null ? "" : query.trim();
+            universityId = universityId == null ? "" : universityId.trim();
+            sort = sort == null ? Sort.RELEVANCE : sort;
+            page = Math.max(1, page);
         }
-        List<String> tokens = Tokens.words(rawQuery);
-        if (tokens.isEmpty()) {
-            return new SearchOutcome(
-                    "No searchable words. A word is at least two letters.",
-                    List.of(),
-                    List.of(),
-                    false);
+
+        public static Request of(String query) {
+            return new Request(query, "", null, Sort.RELEVANCE, false, 1, false);
         }
-        searchFrequency.record(tokens);
-        if (corpus.documents().isEmpty()) {
-            return new SearchOutcome("No documents are loaded, so the index is empty.", List.of(), List.of(), true);
+    }
+
+    public record Hit(
+            Program program,
+            SearchDocument document,
+            String universityName,
+            int score,
+            int nameTerms,
+            int phraseHits,
+            String phrase,
+            Map<String, Integer> termCounts,
+            List<Snippet.Part> snippet,
+            ProgramProfile profile,
+            WeightModel.ScoredProgram value,
+            List<String> requirements) {}
+
+    public record Facet(String universityId, String name, int matches) {}
+
+    public record Result(
+            String query,
+            String error,
+            List<String> terms,
+            List<String> missingTerms,
+            SpellChecker.Correction correction,
+            boolean autoCorrected,
+            Map<String, List<SpellChecker.Suggestion>> alternatives,
+            List<Hit> hits,
+            int total,
+            int page,
+            int pages,
+            List<Facet> facets,
+            long micros) {
+
+        public boolean ok() {
+            return error == null || error.isEmpty();
         }
-        Map<String, Integer> scores = corpus.index().keywordScores(tokens);
-        if (scores.isEmpty()) {
-            List<SpellChecker.Suggestion> suggestions = new ArrayList<>();
-            for (String token : tokens) {
-                for (SpellChecker.Suggestion suggestion : spellChecker.suggest(token)) {
-                    if (suggestions.stream().noneMatch(existing -> existing.word().equals(suggestion.word()))) {
-                        suggestions.add(suggestion);
-                    }
+
+        static Result error(String query, String message) {
+            return new Result(query, message, List.of(), List.of(), null, false, Map.of(), List.of(), 0, 1, 0,
+                    List.of(), 0);
+        }
+    }
+
+    public Result search(Request request) {
+        long started = System.nanoTime();
+        Engine current = engine.get();
+        String query = request.query();
+        if (query.isEmpty()) {
+            return Result.error(query, "Type a program, subject or skill to search.");
+        }
+        if (query.length() > MAX_QUERY_LENGTH) {
+            return Result.error(query.substring(0, 40) + "…", "That search is too long. Use a few keywords.");
+        }
+        List<String> terms = Tokens.queryTerms(query);
+        if (terms.isEmpty()) {
+            return Result.error(query, "Use letters: each search word needs at least two.");
+        }
+        if (!request.universityId().isEmpty() && current.corpus().university(request.universityId()) == null) {
+            return Result.error(query, "Unknown university filter.");
+        }
+        try {
+            searchFrequency.record(request.username(), query, terms);
+        } catch (IOException ex) {
+            System.err.println("Could not save search frequency: " + ex.getMessage());
+        }
+
+        SpellChecker.Correction correction = request.exact() ? null : current.spell().correct(terms);
+        Map<String, Integer> all = current.corpus().index().keywordScores(terms);
+        boolean autoCorrected = false;
+        if (all.isEmpty() && correction != null) {
+            List<String> corrected = Tokens.queryTerms(correction.query());
+            Map<String, Integer> retry = current.corpus().index().keywordScores(corrected);
+            if (!retry.isEmpty()) {
+                terms = corrected;
+                all = retry;
+                autoCorrected = true;
+            }
+        }
+        List<String> missing = current.corpus().index().missing(terms);
+
+        Map<String, List<SpellChecker.Suggestion>> alternatives = new LinkedHashMap<>();
+        if (all.isEmpty()) {
+            for (String term : terms) {
+                if (!current.spell().known(term)) {
+                    alternatives.put(term, current.spell().suggest(term, SpellChecker.MAX_DISTANCE, 5));
                 }
             }
-            return new SearchOutcome("", suggestions, List.of(), true);
         }
-        List<KeywordRanker.Hit> hits = keywordRanker.rank(scores, corpus.namesByUrl());
-        if (weighted) {
-            if (weights == null || !weights.anyPositive()
-                    || weights.cost() < 0 || weights.time() < 0 || weights.admission() < 0) {
-                return new SearchOutcome(
-                        "Weights must be zero or positive, and at least one weight has to be above zero.",
-                        List.of(),
-                        keywordOnly(hits),
-                        true);
-            }
-            return new SearchOutcome("", List.of(), weightReorder(hits, weights), true);
-        }
-        return new SearchOutcome("", List.of(), keywordOnly(hits), true);
-    }
 
-    /**
-     * Orders one university's programs by the weighted mergesort only.
-     * Keyword counts are not involved, so this does not record a search.
-     */
-    public SearchOutcome rankCatalog(List<Program> programs, WeightModel.Weights weights) {
-        if (weights == null || !weights.anyPositive()
-                || weights.cost() < 0 || weights.time() < 0 || weights.admission() < 0) {
-            return new SearchOutcome(
-                    "Weights must be zero or positive, and at least one weight has to be above zero.",
-                    List.of(),
-                    List.of(),
-                    false);
-        }
-        if (programs == null || programs.isEmpty()) {
-            return new SearchOutcome("This university has no programs to rank.", List.of(), List.of(), false);
-        }
-        List<Ranked> ranked = new ArrayList<>();
-        for (WeightModel.ScoredProgram scored : WeightedMergeSort.rank(programs, weights)) {
-            Program program = scored.program();
-            ranked.add(new Ranked(new KeywordRanker.Hit(program.getUrl(), program.getName(), -1), scored));
-        }
-        return new SearchOutcome("", List.of(), ranked, false);
-    }
-
-    private List<Ranked> keywordOnly(List<KeywordRanker.Hit> hits) {
-        List<Ranked> ranked = new ArrayList<>();
-        for (KeywordRanker.Hit hit : hits) {
-            ranked.add(new Ranked(hit, null));
-        }
-        return ranked;
-    }
-
-    private List<Ranked> weightReorder(List<KeywordRanker.Hit> hits, WeightModel.Weights weights) {
-        List<Program> programs = new ArrayList<>();
-        Map<Program, KeywordRanker.Hit> byProgram = new IdentityHashMap<>();
-        List<Ranked> unmatched = new ArrayList<>();
-        for (KeywordRanker.Hit hit : hits) {
-            Program program = corpus.programByUrl(hit.url());
+        List<String> phrase = Tokens.words(autoCorrected ? correction.query() : query);
+        Map<String, Integer> facetsCount = new HashMap<>();
+        Map<String, KeywordRanker.Signals> filtered = new HashMap<>();
+        for (Map.Entry<String, Integer> entry : all.entrySet()) {
+            Program program = current.corpus().programById(entry.getKey());
             if (program == null) {
-                unmatched.add(new Ranked(hit, null));
-            } else {
-                programs.add(program);
-                byProgram.put(program, hit);
+                continue;
+            }
+            facetsCount.merge(program.getUniversityId(), 1, Integer::sum);
+            if (request.universityId().isEmpty() || request.universityId().equals(program.getUniversityId())) {
+                int matched = 0;
+                for (String term : terms) {
+                    if (current.corpus().index().frequency(term, entry.getKey()) > 0) {
+                        matched++;
+                    }
+                }
+                List<String> nameWords = Tokens.words(program.getName());
+                int inName = 0;
+                for (String term : terms) {
+                    if (nameWords.contains(term)) {
+                        inName++;
+                    }
+                }
+                filtered.put(entry.getKey(), new KeywordRanker.Signals(entry.getValue(), matched, inName,
+                        current.corpus().index().phraseCount(phrase, entry.getKey())));
             }
         }
-        List<Ranked> ranked = new ArrayList<>();
-        for (WeightModel.ScoredProgram scored : WeightedMergeSort.rank(programs, weights)) {
-            ranked.add(new Ranked(byProgram.get(scored.program()), scored));
+        List<Facet> facets = new ArrayList<>();
+        current.corpus().universities().forEach(source ->
+                facets.add(new Facet(source.id(), source.shortName(), facetsCount.getOrDefault(source.id(), 0))));
+
+        int total = filtered.size();
+        int pages = Math.max(1, (total + PAGE_SIZE - 1) / PAGE_SIZE);
+        int page = Math.min(request.page(), pages);
+        List<KeywordRanker.Hit> ranked;
+        Map<String, WeightModel.ScoredProgram> values = new HashMap<>();
+        if (request.sort() == Sort.VALUE && total > 0) {
+            ranked = current.ranker().topBySignals(filtered, current.corpus().namesById(), Integer.MAX_VALUE);
+            List<Program> programs = new ArrayList<>();
+            for (KeywordRanker.Hit hit : ranked) {
+                programs.add(current.corpus().programById(hit.docId()));
+            }
+            WeightModel.Weights weights = new WeightModel.Weights(1, 1, 1, request.international());
+            for (WeightModel.ScoredProgram scored : WeightModel.score(programs, weights)) {
+                values.put(scored.program().getId(), scored);
+            }
+            ranked = MergeSort.sort(ranked, Comparator.comparingDouble(
+                    (KeywordRanker.Hit hit) -> values.get(hit.docId()).score()).reversed());
+        } else {
+            ranked = current.ranker().topBySignals(filtered, current.corpus().namesById(), page * PAGE_SIZE);
         }
-        ranked.addAll(unmatched);
-        return ranked;
+        int from = Math.min(ranked.size(), (page - 1) * PAGE_SIZE);
+        int to = Math.min(ranked.size(), page * PAGE_SIZE);
+
+        LinkedHashSet<String> termSet = new LinkedHashSet<>(terms);
+        List<Hit> hits = new ArrayList<>();
+        for (KeywordRanker.Hit hit : ranked.subList(from, to)) {
+            Program program = current.corpus().programById(hit.docId());
+            SearchDocument document = current.corpus().document(hit.docId());
+            hits.add(new Hit(program, document, current.corpus().universityName(program.getUniversityId()),
+                    hit.score(), hit.nameTerms(), hit.phraseHits(), phrase.size() > 1 ? String.join(" ", phrase) : "",
+                    current.counts().counts(terms, hit.docId()),
+                    Snippet.around(document.text(), termSet, 240),
+                    current.corpus().profile(hit.docId()), values.get(hit.docId()),
+                    current.corpus().facts(hit.docId()).requirements()));
+        }
+        long micros = (System.nanoTime() - started) / 1_000;
+        return new Result(query, "", terms, missing, correction, autoCorrected, alternatives, hits, total, page,
+                total == 0 ? 0 : pages, facets, micros);
     }
 
-    public record Ranked(KeywordRanker.Hit keyword, WeightModel.ScoredProgram weighted) {}
-
-    public record SearchOutcome(
-            String error,
-            List<SpellChecker.Suggestion> suggestions,
-            List<Ranked> hits,
-            boolean recorded) {
-
-        public static SearchOutcome emptyQuery() {
-            return new SearchOutcome("empty query", List.of(), List.of(), false);
-        }
-
-        public boolean isEmptyQuery() {
-            return "empty query".equals(error);
+    /** Everything derived from one corpus. Built once, then only read. */
+    private record Engine(Corpus corpus, SpellChecker spell, WordCompletion completion, FrequencyCount counts,
+                          KeywordRanker ranker) {
+        Engine(Corpus corpus) {
+            this(corpus, new SpellChecker(corpus.vocabulary()), new WordCompletion(corpus.vocabulary()),
+                    new FrequencyCount(corpus.index()), new KeywordRanker());
         }
     }
 }
