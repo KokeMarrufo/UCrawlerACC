@@ -1,0 +1,362 @@
+package finder.portal;
+
+import finder.crawl.PageFetcher;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The alumni journey over real HTTP against a portal on a temporary copy of the Windsor and McGill
+ * data: sign up, search, open a program, apply, get a decision, and the error paths around it.
+ */
+class PortalFlowTest {
+    private static final Pattern CSRF = Pattern.compile("name=\"csrf\" value=\"([^\"]+)\"");
+    private static final Pattern FIRST_PROGRAM = Pattern.compile("href=\"/program\\?id=([A-Z0-9-]+)");
+
+    @TempDir
+    Path dir;
+    private final List<PortalServer> started = new ArrayList<>();
+
+    @AfterEach
+    void stopAll() {
+        started.forEach(PortalServer::stop);
+    }
+
+    private PortalServer portal(Duration idle, java.util.function.Supplier<PageFetcher> fetchers) throws IOException {
+        Path data = dir.resolve("data");
+        if (Files.notExists(data)) {
+            Files.createDirectories(data);
+            for (String id : List.of("windsor", "mcgill")) {
+                Files.copy(Path.of("data", id + "_programs.csv"), data.resolve(id + "_programs.csv"));
+                Path from = Path.of("data", "pages", id);
+                Path to = data.resolve("pages").resolve(id);
+                Files.createDirectories(to);
+                try (Stream<Path> pages = Files.list(from)) {
+                    for (Path page : pages.toList()) {
+                        Files.copy(page, to.resolve(page.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+        }
+        PortalServer server = new PortalServer(new PortalServer.Config(data, data.resolve("pages"), "127.0.0.1", 0,
+                idle, Duration.ofHours(12), "Alumni#2026", "Advisor#2026", 1_000,
+                fetchers, 0, 3)).start();
+        started.add(server);
+        return server;
+    }
+
+    private PortalServer portal() throws IOException {
+        return portal(Duration.ofMinutes(30), () -> url -> PageFetcher.FetchResult.failed(url, 0, "offline", 1));
+    }
+
+    /** A tiny browser: keeps cookies, does not follow redirects, remembers the last CSRF token. */
+    static final class Browser {
+        final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        final String base;
+        final Map<String, String> cookies = new LinkedHashMap<>();
+        String csrf = "";
+
+        Browser(PortalServer server) {
+            base = "http://127.0.0.1:" + server.port();
+        }
+
+        HttpResponse<String> get(String path) throws Exception {
+            return send(HttpRequest.newBuilder(URI.create(base + path)).GET());
+        }
+
+        HttpResponse<String> post(String path, Map<String, String> form) throws Exception {
+            Map<String, String> body = new LinkedHashMap<>(form);
+            body.putIfAbsent("csrf", csrf);
+            StringBuilder encoded = new StringBuilder();
+            body.forEach((k, v) -> encoded.append(encoded.isEmpty() ? "" : "&")
+                    .append(URLEncoder.encode(k, StandardCharsets.UTF_8)).append('=')
+                    .append(URLEncoder.encode(v, StandardCharsets.UTF_8)));
+            return send(HttpRequest.newBuilder(URI.create(base + path))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString(encoded.toString())));
+        }
+
+        HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
+            if (!cookies.isEmpty()) {
+                StringBuilder header = new StringBuilder();
+                cookies.forEach((k, v) -> header.append(header.isEmpty() ? "" : "; ").append(k).append('=').append(v));
+                request.header("Cookie", header.toString());
+            }
+            HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            for (String setCookie : response.headers().allValues("Set-Cookie")) {
+                String pair = setCookie.split(";", 2)[0];
+                String name = pair.substring(0, pair.indexOf('='));
+                String value = pair.substring(pair.indexOf('=') + 1);
+                if (value.isEmpty() || setCookie.contains("Max-Age=0")) {
+                    cookies.remove(name);
+                } else {
+                    cookies.put(name, value);
+                }
+            }
+            Matcher token = CSRF.matcher(response.body());
+            if (token.find()) {
+                csrf = token.group(1);
+            }
+            return response;
+        }
+
+        String location(HttpResponse<String> response) {
+            return response.headers().firstValue("Location").orElse("");
+        }
+
+        /** Signs in and opens the landing page, as a browser following the redirect would. */
+        HttpResponse<String> signIn(String username, String password) throws Exception {
+            get("/");
+            HttpResponse<String> response = post("/login", Map.of("username", username, "password", password));
+            if (response.statusCode() == 303) {
+                get(location(response));
+            }
+            return response;
+        }
+    }
+
+    private static Map<String, String> applicationForm(String programId) {
+        Map<String, String> form = new LinkedHashMap<>(PortalStoresTest.application());
+        form.put("id", programId);
+        form.put("startTerm", "Fall " + (LocalDate.now().getYear() + 1));
+        return form;
+    }
+
+    @Test
+    void alumniJourneyFromSignUpToDecision() throws Exception {
+        PortalServer server = portal();
+        Browser ana = new Browser(server);
+
+        HttpResponse<String> landing = ana.get("/");
+        assertEquals(200, landing.statusCode());
+        assertTrue(landing.headers().firstValue("Content-Security-Policy").orElse("").contains("script-src 'self'"));
+        assertEquals("DENY", landing.headers().firstValue("X-Frame-Options").orElse(""));
+
+        Map<String, String> bad = new LinkedHashMap<>(PortalStoresTest.signup("ana", "not-an-email"));
+        HttpResponse<String> invalid = ana.post("/signup", bad);
+        assertEquals(422, invalid.statusCode());
+        assertTrue(invalid.body().contains("aria-invalid=\"true\""));
+        assertFalse(invalid.body().contains("Secret123"), "passwords are not echoed back");
+
+        HttpResponse<String> created = ana.post("/signup", PortalStoresTest.signup("ana", "ana@example.ca"));
+        assertEquals(303, created.statusCode());
+        assertEquals("/app?flash=welcome", ana.location(created));
+        assertTrue(ana.cookies.containsKey(Web.SESSION_COOKIE));
+
+        HttpResponse<String> home = ana.get("/app?flash=welcome");
+        assertTrue(home.body().contains("Welcome, Ana"));
+        assertTrue(home.body().contains("data-complete=\"/api/complete\""));
+
+        HttpResponse<String> corrected = ana.get("/app?q=enginering");
+        assertTrue(corrected.body().contains("Showing results for <strong>engineering</strong>"), "spelling is fixed in the search");
+        assertTrue(corrected.body().contains("Why this rank?"));
+        assertTrue(corrected.body().contains("Recent:"), "search history sits next to the search bar");
+
+        HttpResponse<String> complete = ana.get("/api/complete?q=engin");
+        assertTrue(complete.body().contains("\"word\":\"engineering\""), complete.body());
+        HttpResponse<String> fix = ana.get("/api/complete?q=enginering");
+        assertTrue(fix.body().contains("\"fix\":true"), fix.body());
+
+        HttpResponse<String> filtered = ana.get("/app?q=science&uni=mcgill");
+        assertTrue(filtered.body().contains("McGill"));
+        assertFalse(filtered.body().contains("class=\"uni-badge u-windsor\""), "the university filter applies to results");
+
+        HttpResponse<String> results = ana.get("/app?q=computer+science&uni=windsor");
+        Matcher first = FIRST_PROGRAM.matcher(results.body());
+        assertTrue(first.find());
+        String programId = first.group(1);
+        HttpResponse<String> program = ana.get("/program?id=" + programId + "&q=computer+science");
+        assertEquals(200, program.statusCode());
+        assertTrue(program.body().contains("Your search “computer science” on this page"));
+        assertTrue(program.body().contains("From the official page"));
+
+        Map<String, String> badApplication = applicationForm(programId);
+        badApplication.put("gpa", "5.0");
+        HttpResponse<String> rejected = ana.post("/apply", badApplication);
+        assertEquals(422, rejected.statusCode());
+        assertTrue(rejected.body().contains("4.33"));
+
+        HttpResponse<String> applied = ana.post("/apply", applicationForm(programId));
+        assertEquals(303, applied.statusCode());
+        assertTrue(ana.location(applied).startsWith("/applications?flash=submitted&id=APP-00001"));
+        HttpResponse<String> duplicate = ana.post("/apply", applicationForm(programId));
+        assertEquals(422, duplicate.statusCode());
+        assertTrue(duplicate.body().contains("You already applied to this program"));
+        assertEquals(1, server.applications().all().size());
+
+        HttpResponse<String> fit = ana.get("/match?run=1&interests=computer+science&maxTuition=30000&residency=domestic");
+        assertEquals(200, fit.statusCode());
+        assertTrue(fit.body().contains("Across universities"));
+
+        assertEquals(403, ana.get("/admin").statusCode(), "alumni cannot open the advisor desk");
+
+        Browser advisor = new Browser(server);
+        HttpResponse<String> advisorIn = advisor.signIn("advisor", "Advisor#2026");
+        assertEquals("/admin", advisor.location(advisorIn));
+        HttpResponse<String> desk = advisor.get("/admin");
+        assertTrue(desk.body().contains("APP-00001"));
+        assertEquals(303, advisor.post("/admin/decide", Map.of("id", "APP-00001", "status", "accepted", "note", "Welcome")).statusCode());
+        assertEquals(ApplicationStore.ACCEPTED, server.applications().byId("APP-00001").status());
+        assertTrue(ana.get("/applications").body().contains("Welcome"));
+
+        HttpResponse<String> out = ana.post("/logout", Map.of());
+        assertEquals("/?bye=1", ana.location(out));
+    }
+
+    @Test
+    void noPageOrNavItemIsNamedAfterACourseFeature() throws Exception {
+        PortalServer server = portal();
+        Browser alumni = new Browser(server);
+        alumni.signIn("alumni", "Alumni#2026");
+        Browser advisor = new Browser(server);
+        advisor.signIn("advisor", "Advisor#2026");
+        String programId = server.search().corpus().programs().get(0).getId();
+        List<String> pages = new ArrayList<>();
+        pages.add(new Browser(server).get("/").body());
+        pages.add(new Browser(server).get("/?tab=signup").body());
+        for (String path : List.of("/app", "/app?q=enginering", "/app?q=zzzqqq", "/program?id=" + programId + "&q=data",
+                "/match", "/match?run=1&interests=data", "/applications")) {
+            pages.add(alumni.get(path).body());
+        }
+        pages.add(advisor.get("/admin").body());
+        for (String html : pages) {
+            String text = html.toLowerCase(Locale.ROOT);
+            for (String banned : List.of("spell check", "regex", "regular expression", "inverted index", "pattern search",
+                    "pattern finder", "edit distance", "binary heap", "mergesort", "avl tree", "search frequency",
+                    "frequency count", "word completion", "benchmark")) {
+                assertFalse(text.contains(banned), "UI mentions \"" + banned + "\"");
+            }
+        }
+        HttpResponse<String> oldTool = advisor.get("/admin?pattern=IELTS&bench=thesis");
+        assertEquals(200, oldTool.statusCode());
+        assertFalse(oldTool.body().contains("IELTS"), "the removed advisor tools stay removed");
+    }
+
+    @Test
+    void formsWithoutTheirTokenAreRefused() throws Exception {
+        PortalServer server = portal();
+        Browser ana = new Browser(server);
+        ana.signIn("alumni", "Alumni#2026");
+        ana.csrf = "forged";
+        HttpResponse<String> forged = ana.post("/apply", applicationForm(server.search().corpus().programs().get(0).getId()));
+        assertEquals(403, forged.statusCode());
+        assertTrue(forged.body().contains("This form expired"));
+        assertTrue(server.applications().all().isEmpty());
+
+        Browser stranger = new Browser(server);
+        assertEquals(403, stranger.post("/login", Map.of("username", "alumni", "password", "Alumni#2026", "csrf", "x")).statusCode());
+    }
+
+    @Test
+    void wrongPasswordsAreThrottledAndOldDefaultsDoNotWork() throws Exception {
+        PortalServer server = portal();
+        Browser guesser = new Browser(server);
+        guesser.get("/");
+        assertEquals(401, guesser.post("/login", Map.of("username", "admin", "password", "admin")).statusCode());
+        for (int i = 0; i < 5; i++) {
+            assertEquals(401, guesser.post("/login", Map.of("username", "alumni", "password", "wrong" + i)).statusCode());
+        }
+        HttpResponse<String> locked = guesser.post("/login", Map.of("username", "alumni", "password", "Alumni#2026"));
+        assertEquals(429, locked.statusCode());
+        assertTrue(locked.body().contains("Too many failed attempts"));
+    }
+
+    @Test
+    void unknownPagesWrongMethodsAndApiAccessAreHandled() throws Exception {
+        PortalServer server = portal();
+        Browser anonymous = new Browser(server);
+        assertEquals(404, anonymous.get("/nowhere").statusCode());
+        HttpResponse<String> wrongMethod = anonymous.post("/app", Map.of());
+        assertEquals(405, wrongMethod.statusCode());
+        assertEquals("GET", wrongMethod.headers().firstValue("Allow").orElse(""));
+        assertEquals(401, anonymous.get("/api/complete?q=data").statusCode());
+        assertEquals("/", anonymous.location(anonymous.get("/app")));
+        assertEquals(200, anonymous.get("/static/app.css").statusCode());
+        assertEquals(404, anonymous.get("/static/../pom.xml").statusCode());
+
+        Browser alumni = new Browser(server);
+        alumni.signIn("alumni", "Alumni#2026");
+        assertEquals(404, alumni.get("/program?id=NOPE").statusCode());
+        assertEquals(403, alumni.get("/api/crawl/status").statusCode());
+        HttpResponse<String> validate = alumni.post("/api/validate", Map.of("field", "gpa", "value", "4.5"));
+        assertTrue(validate.body().contains("4.33"), validate.body());
+    }
+
+    @Test
+    void storageFailureShowsAReferenceAndNoStackTrace() throws Exception {
+        PortalServer server = portal();
+        Path applications = dir.resolve("data").resolve("applications.csv");
+        Files.deleteIfExists(applications);
+        Files.createDirectories(applications.resolve("blocker"));
+        Browser ana = new Browser(server);
+        ana.signIn("alumni", "Alumni#2026");
+        HttpResponse<String> failed = ana.post("/apply", applicationForm(server.search().corpus().programs().get(0).getId()));
+        assertEquals(500, failed.statusCode());
+        assertTrue(failed.body().contains("Reference <code>"));
+        assertFalse(failed.body().contains("Exception"));
+        assertFalse(failed.body().contains("at finder."));
+        assertTrue(server.applications().all().isEmpty(), "nothing was changed");
+    }
+
+    @Test
+    void idleSessionsExpire() throws Exception {
+        PortalServer server = portal(Duration.ofMillis(300), () -> url -> PageFetcher.FetchResult.failed(url, 0, "offline", 1));
+        Browser ana = new Browser(server);
+        ana.signIn("alumni", "Alumni#2026");
+        assertEquals(200, ana.get("/app").statusCode());
+        Thread.sleep(700);
+        HttpResponse<String> expired = ana.get("/app");
+        assertEquals(303, expired.statusCode());
+        assertEquals("/?expired=1", ana.location(expired));
+        assertTrue(ana.get("/?expired=1").body().contains("Your session ended"));
+    }
+
+    @Test
+    void advisorRefreshMakesNewPageTextSearchable() throws Exception {
+        String marker = "quuxglacier";
+        PortalServer server = portal(Duration.ofMinutes(30), () -> url -> PageFetcher.FetchResult.ok(url, url, 200,
+                "<html><head><title>Refreshed</title></head><body><h1>Refreshed program</h1><p>Now with " + marker
+                        + " fieldwork.</p></body></html>", 1));
+        Browser advisor = new Browser(server);
+        advisor.signIn("advisor", "Advisor#2026");
+        advisor.get("/admin");
+        assertEquals(0, server.search().search(SearchService.Request.of(marker)).total());
+        HttpResponse<String> start = advisor.post("/admin/crawl", Map.of("uni", "mcgill"));
+        assertEquals(303, start.statusCode());
+        long deadline = System.currentTimeMillis() + 15_000;
+        while (server.crawler().running() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50);
+        }
+        assertFalse(server.crawler().running());
+        assertEquals(3, server.search().search(SearchService.Request.of(marker)).total(), "the crawl limit is three pages");
+        HttpResponse<String> status = advisor.get("/api/crawl/status");
+        assertNotNull(status.body());
+        assertTrue(status.body().contains("\"running\":false"), status.body());
+    }
+}
