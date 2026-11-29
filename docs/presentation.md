@@ -34,7 +34,7 @@
 
 *Search `enginering`.*
 
-"When nothing matches, the search runs on the correction and says so. If I insist on the misspelling…" *(click "Search for enginering anyway")* "…I get alternatives within two edits, closest first."
+"A word that is on no page is corrected, the search runs on the correction and says so. If I insist on the misspelling…" *(click "Search for enginering anyway")* "…I get alternatives within two edits, closest first."
 
 ### 2:45 – 4:15 · Results: index, ranking, frequency — `[[owner of inverted index]]`, `[[owner of page ranking]]`, `[[owner of frequency count]]`
 
