@@ -88,6 +88,16 @@ class SpellingOnBundledDataTest {
     }
 
     @Test
+    void markupIsNeverCorrectedIntoWords(@TempDir Path dir) {
+        SearchService search = new SearchService(corpus, new SearchFrequency(dir.resolve("f.tsv")));
+        SearchService.Result result = search.search(SearchService.Request.of("<script>alert(1)</script>"));
+        assertFalse(result.autoCorrected(), "no 'ecrit albert'");
+        assertTrue(result.correction() == null, "no 'Did you mean' for markup either");
+        assertTrue(search.complete("<script>alert(1)", 6).isEmpty(), "no 'cripton' completion");
+        assertTrue(search.search(SearchService.Request.of("data scince")).autoCorrected(), "plain typos still are");
+    }
+
+    @Test
     void theStatementCheckFlagsTyposButNotNamesInflectionsOrRareWords() {
         String statement = "I graduated from the University of Windsor and worked as a developer at Shopify, where I "
                 + "built data pipelines. I want to deepen my knowlege of statistics and applied reserch. "

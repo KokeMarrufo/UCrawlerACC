@@ -35,12 +35,13 @@ import java.util.concurrent.atomic.AtomicReference;
  *   <li>word completion (trie, ranked by corpus frequency) while typing;</li>
  *   <li>query words → inverted index → occurrence count per program page;</li>
  *   <li>optional university filter, applied to the index scores before ranking;</li>
- *   <li>top results popped from a binary heap, ordered by query words matched, words in the
- *       program name, phrase matches and total occurrences (or re-ordered by the weighted mergesort when the
+ *   <li>top results popped from a binary heap, ordered by query words matched, phrase present,
+ *       words in the program name, phrase matches and total occurrences (or re-ordered by the weighted mergesort when the
  *       "best value" sort is chosen);</li>
  *   <li>per-result frequency count of each query word on that page;</li>
- *   <li>spell checking: unknown words get a "did you mean" by edit distance, and when nothing
- *       matches the corrected query runs automatically;</li>
+ *   <li>spell checking: a word that is unknown, or a probable typo of a much more common word,
+ *       is replaced by its best suggestion and the corrected query runs automatically when it
+ *       matches something (words touching markup or code symbols are never corrected);</li>
  *   <li>search frequency: the query is counted and added to the user's recent searches.</li>
  * </ol>
  *
@@ -86,8 +87,8 @@ public final class SearchService {
      */
     public List<Completion> complete(String typed, int limit) {
         List<Completion> out = new ArrayList<>();
-        if (typed == null || typed.isBlank() || typed.length() > MAX_QUERY_LENGTH) {
-            return out;
+        if (typed == null || typed.isBlank() || typed.length() > MAX_QUERY_LENGTH || Tokens.hasMarkup(typed)) {
+            return out; // markup or code is not a search to complete or correct
         }
         Engine current = engine.get();
         int cut = typed.lastIndexOf(' ');
@@ -332,7 +333,9 @@ public final class SearchService {
                     : "Words like \u201cthe\u201d and \u201cof\u201d are in every page. Add a subject, for example data science.");
         }
 
-        SpellChecker.Correction correction = request.exact() ? null : current.spell().correct(terms);
+        // Words from markup or code ("<script>alert(1)") are not misspelled English: never corrected.
+        SpellChecker.Correction correction = request.exact() ? null
+                : current.spell().correct(terms, Tokens.wordsNextToMarkup(query));
         Map<String, Integer> all = current.corpus().index().keywordScores(terms);
         boolean autoCorrected = false;
         if (correction != null) {

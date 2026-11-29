@@ -78,6 +78,49 @@ public final class Tokens {
         return word != null && GENERIC_NAME_WORDS.contains(word);
     }
 
+    /** Characters of markup and code: a word touching one is not a misspelled English word. */
+    private static final String MARKUP_SYMBOLS = "<>(){}[]=;`$|\\";
+
+    /**
+     * The words of a text that touch a markup or code symbol: "script" and "alert" in
+     * {@code <script>alert(1)</script>}. Search never "corrects" these into dictionary words.
+     */
+    public static Set<String> wordsNextToMarkup(String text) {
+        Set<String> out = new java.util.HashSet<>();
+        if (text == null) {
+            return out;
+        }
+        int i = 0;
+        while (i < text.length()) {
+            if (!Character.isLetter(text.charAt(i))) {
+                i++;
+                continue;
+            }
+            int start = i;
+            while (i < text.length() && (Character.isLetterOrDigit(text.charAt(i)))) {
+                i++;
+            }
+            boolean before = start > 0 && MARKUP_SYMBOLS.indexOf(text.charAt(start - 1)) >= 0;
+            boolean after = i < text.length() && MARKUP_SYMBOLS.indexOf(text.charAt(i)) >= 0;
+            if (before || after) {
+                out.addAll(words(text.substring(start, i)));
+            }
+        }
+        return out;
+    }
+
+    /** True when the text contains a markup or code symbol. */
+    public static boolean hasMarkup(String text) {
+        if (text != null) {
+            for (int i = 0; i < text.length(); i++) {
+                if (MARKUP_SYMBOLS.indexOf(text.charAt(i)) >= 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static final Set<String> DEGREE_HEADS = Set.of("master", "masters", "doctor", "doctorate");
 
     /**

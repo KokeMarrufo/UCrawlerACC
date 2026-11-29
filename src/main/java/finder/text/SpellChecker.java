@@ -134,13 +134,18 @@ public final class SpellChecker {
      * null when every word looks right or no doubtful word has a suggestion.
      */
     public Correction correct(List<String> queryWords) {
+        return correct(queryWords, java.util.Set.of());
+    }
+
+    /** As {@link #correct(List)}, but the words in {@code keep} (from markup or code) are never changed. */
+    public Correction correct(List<String> queryWords, java.util.Set<String> keep) {
         if (queryWords == null || queryWords.isEmpty()) {
             return null;
         }
         List<String> corrected = new ArrayList<>();
         List<String> changed = new ArrayList<>();
         for (String word : queryWords) {
-            Suggestion fix = fix(word);
+            Suggestion fix = keep.contains(word) ? null : fix(word);
             if (fix == null) {
                 corrected.add(word);
             } else {

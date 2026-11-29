@@ -29,6 +29,8 @@ class TextStructuresTest {
         assertEquals(List.of("computer", "science"), Tokens.meaningfulNameWords("Master of Science in Computer Science"));
         assertEquals(List.of("data", "science"), Tokens.meaningfulNameWords("MSc Data Science"));
         assertEquals(List.of("nursing"), Tokens.meaningfulNameWords("Doctor of Philosophy in Nursing"));
+        assertEquals(java.util.Set.of("script", "alert"), Tokens.wordsNextToMarkup("<script>alert(1)</script> data science"));
+        assertTrue(Tokens.wordsNextToMarkup("data/science, machine-learning").isEmpty());
         assertTrue(Tokens.isStopword("and"));
         assertTrue(Tokens.words(null).isEmpty());
     }
