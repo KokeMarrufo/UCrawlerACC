@@ -102,7 +102,7 @@
 
 ### 7:45 – 8:30 · Quality and close — `[[speaker 1]]`
 
-"Behind this are [[TESTS]] JUnit tests: every data structure, the regex patterns, the crawler against a fake site, and the full alumni journey over HTTP, plus tests that fail if a page is named after a course feature or feature code uses a library sort. Passwords use PBKDF2, forms carry CSRF tokens, and errors never show a stack trace. Thank you; we're happy to take questions."
+"Behind this are 219 JUnit tests: every data structure, the regex patterns, the crawler against a fake site, and the full alumni journey over HTTP, plus tests that fail if a page is named after a course feature or feature code uses a library sort. Passwords use PBKDF2, forms carry CSRF tokens, and errors never show a stack trace. Thank you; we're happy to take questions."
 
 ---
 

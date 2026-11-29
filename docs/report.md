@@ -50,7 +50,7 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 | Fits my budget (recommendation in search) | `finder.match.ProgramFit` | `[[OWNER]]` |
 | Portal | `finder.portal.PortalServer` (routing), route handlers `AccountRoutes`, `AlumniRoutes`, `AdvisorRoutes`, `ApiRoutes`, page views `LandingPage`, `SearchPage`, `ProgramPage`, `ApplicationsPage`, `AdminPage` with shared `Views`; `SearchService`, `Web`, `AuthStore`, `SessionManager`, `LoginThrottle`, `ApplicationStore`, `CrawlService`; `src/main/resources/web/app.js`, `app.css` | `[[OWNER]]` |
 | Configuration, timing | `finder.AppConfig`, `finder.analysis.IndexBenchmark` | `[[OWNER]]` |
-| Tests | `src/test/java/finder/**` (212 tests) | `[[OWNER(S)]]` |
+| Tests | `src/test/java/finder/**` (219 tests) | `[[OWNER(S)]]` |
 
 ## 3. Additional features (beyond the required list)
 
@@ -123,7 +123,7 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`.
 
 ## 6. Testing
 
-`mvn test` runs 212 JUnit 5 tests in about 15 seconds, with no network access:
+`mvn test` runs 219 JUnit 5 tests in about 15 seconds, with no network access:
 
 | Test class | Covers |
 |---|---|
