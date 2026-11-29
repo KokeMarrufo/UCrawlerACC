@@ -85,6 +85,20 @@ main.wrap { padding: 1.6rem 0 3rem; min-height: calc(100vh - 140px); }
 input, select, textarea { font: inherit; color: var(--ink); width: 100%; padding: .62rem .75rem; border: 1px solid #d5d9e8;
   border-radius: 10px; background: #fff; transition: border-color .15s, box-shadow .15s; }
 textarea { resize: vertical; min-height: 7rem; }
+/* Statement spelling: a mirror of the text sits behind the transparent textarea and underlines doubtful words. */
+.spellwrap { position: relative; }
+.spellwrap textarea, .field.invalid .spellwrap textarea, .field.valid .spellwrap textarea { position: relative; z-index: 1;
+  background: transparent; overflow: hidden; }
+.spell-backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word;
+  padding: .62rem .75rem; border: 1px solid transparent; border-radius: 10px; background: #fff; color: transparent;
+  font: inherit; line-height: inherit; pointer-events: none; }
+.field.invalid .spell-backdrop { background: #fffafa; }
+.spell-backdrop mark.misspelt { background: transparent; color: transparent; text-decoration: underline wavy var(--bad);
+  text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.spellnote { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-top: .4rem; }
+.spellnote .fixchip { cursor: pointer; border: 1px solid var(--line); font: inherit; font-size: .82rem; }
+.spellnote .fixchip s { color: var(--bad); }
+.spellnote .fixchip b { color: var(--ok); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand-2); box-shadow: 0 0 0 3px rgba(99,102,241,.18); }
 input[type="checkbox"], input[type="radio"] { width: auto; accent-color: var(--brand); }
 label { font-weight: 600; font-size: .86rem; color: var(--ink-2); display: block; margin-bottom: .3rem; }

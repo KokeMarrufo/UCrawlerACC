@@ -183,8 +183,9 @@ final class ProgramPage {
                         "data-validate=\"website\" placeholder=\"https://\"", null));
         boolean badStatement = e.containsKey("statement");
         out.append("<div class=\"field").append(badStatement ? " invalid" : "").append("\"><label for=\"f-statement\">Why this program?</label>")
-                .append("<textarea id=\"f-statement\" name=\"statement\" rows=\"6\" maxlength=\"2000\" data-validate=\"statement\" data-counter=\"50\" aria-describedby=\"e-statement\">")
+                .append("<textarea id=\"f-statement\" name=\"statement\" rows=\"6\" maxlength=\"2000\" data-validate=\"statement\" data-counter=\"50\" data-spell=\"/api/spell\" spellcheck=\"false\" aria-describedby=\"e-statement e-statement-spell\">")
                 .append(escape(v.get("statement"))).append("</textarea><small class=\"hint counter\"></small>")
+                .append("<div class=\"spellnote\" id=\"e-statement-spell\" aria-live=\"polite\" hidden></div>")
                 .append("<small class=\"field-error\" id=\"e-statement\" aria-live=\"polite\">")
                 .append(badStatement ? escape(e.get("statement")) : "").append("</small></div>")
                 .append("<button class=\"btn primary block\" type=\"submit\">Submit application</button></form></section>");

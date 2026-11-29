@@ -198,6 +198,16 @@ class PortalFlowTest {
         assertTrue(program.body().contains("Your search “computer science” on this page"));
         assertTrue(program.body().contains("From the official page"));
 
+        assertTrue(program.body().contains("data-spell=\"/api/spell\""), "the statement box checks spelling as you type");
+        HttpResponse<String> spell = ana.post("/api/spell", Map.of("text", "I want to deepen my knowlege of reserch."));
+        assertEquals(200, spell.statusCode());
+        assertTrue(spell.body().contains("{\"word\":\"knowlege\",\"start\":20,\"end\":28,\"suggestions\":[\"knowledge\""),
+                spell.body());
+        assertTrue(spell.body().contains("\"word\":\"reserch\""), spell.body());
+        assertEquals("{\"issues\":[]}", ana.post("/api/spell", Map.of("text", "I love research.")).body());
+        assertEquals(403, ana.post("/api/spell", Map.of("text", "knowlege", "csrf", "forged")).statusCode());
+        assertEquals(413, ana.post("/api/spell", Map.of("text", "a".repeat(2001))).statusCode());
+
         Map<String, String> badApplication = applicationForm(programId);
         badApplication.put("gpa", "5.0");
         HttpResponse<String> rejected = ana.post("/apply", badApplication);
@@ -306,6 +316,7 @@ class PortalFlowTest {
         assertEquals(405, wrongMethod.statusCode());
         assertEquals("GET", wrongMethod.headers().firstValue("Allow").orElse(""));
         assertEquals(401, anonymous.get("/api/complete?q=data").statusCode());
+        assertEquals(401, anonymous.post("/api/spell", Map.of("text", "knowlege")).statusCode());
         assertEquals("/", anonymous.location(anonymous.get("/app")));
         assertEquals(200, anonymous.get("/static/app.css").statusCode());
         assertEquals(404, anonymous.get("/static/../pom.xml").statusCode());

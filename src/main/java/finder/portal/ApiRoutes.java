@@ -1,16 +1,21 @@
 package finder.portal;
 
 import finder.regex.FieldValidator;
+import finder.text.SpellChecker;
 
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+import static finder.portal.Routes.postForm;
 import static finder.portal.Routes.requireUser;
 
 /** Small JSON endpoints behind the pages: suggestions while typing, field checks, crawl progress. */
 final class ApiRoutes {
+    static final int MAX_SPELL_TEXT = 2000;
+    static final int MAX_SPELL_ISSUES = 20;
+
     private final SearchService search;
     private final ApplicationStore applications;
     private final CrawlService crawler;
@@ -46,6 +51,34 @@ final class ApiRoutes {
         }
         Web.json(c.ex, 200, "{\"field\":" + Web.jsonString(field) + ",\"ok\":" + message.isEmpty()
                 + ",\"message\":" + Web.jsonString(message) + "}");
+    }
+
+    /**
+     * Spelling help for the application statement while it is typed: the doubtful words, where they
+     * are in the text, and replacements. Signed-in users only; the form's CSRF token is required.
+     */
+    void apiSpell(Ctx c) throws IOException {
+        if (requireUser(c) == null) {
+            return;
+        }
+        Map<String, String> form = postForm(c);
+        String text = form.getOrDefault("text", "");
+        if (text.length() > MAX_SPELL_TEXT) {
+            throw new Web.BadRequest(413, "That text is too long to check.");
+        }
+        StringBuilder json = new StringBuilder("{\"issues\":[");
+        for (SpellChecker.Issue issue : search.spellChecker().checkText(text, MAX_SPELL_ISSUES)) {
+            if (json.charAt(json.length() - 1) == '}') {
+                json.append(',');
+            }
+            json.append("{\"word\":").append(Web.jsonString(issue.word())).append(",\"start\":").append(issue.start())
+                    .append(",\"end\":").append(issue.end()).append(",\"suggestions\":[");
+            for (int i = 0; i < issue.suggestions().size(); i++) {
+                json.append(i > 0 ? "," : "").append(Web.jsonString(issue.suggestions().get(i)));
+            }
+            json.append("]}");
+        }
+        Web.json(c.ex, 200, json.append("]}").toString());
     }
 
     void apiApplications(Ctx c) throws IOException {

@@ -32,6 +32,14 @@ public final class SpellChecker {
             .thenComparing(Comparator.comparingInt(Suggestion::frequency).reversed())
             .thenComparing(Suggestion::word);
 
+    /** A suggestion for free text must occur at least this often in the pages. */
+    public static final int MIN_TEXT_SUGGESTION_COUNT = 5;
+    private static final java.util.regex.Pattern TEXT_WORD = java.util.regex.Pattern.compile("[A-Za-z][A-Za-z']*");
+
+    private static final String[][] INFLECTIONS = {
+            {"ies", "y"}, {"ied", "y"}, {"ing", ""}, {"ing", "e"}, {"ed", ""}, {"ed", "e"}, {"es", ""}, {"s", ""},
+            {"ers", ""}, {"er", ""}, {"er", "e"}, {"ly", ""}, {"ment", ""}, {"ments", ""}};
+
     private final Vocabulary vocabulary;
 
     public SpellChecker(Vocabulary vocabulary) {
@@ -93,7 +101,7 @@ public final class SpellChecker {
             return null;
         }
         int count = vocabulary.count(needle);
-        if (count == 0 || count > SUSPECT_MAX_COUNT) {
+        if (count == 0 || count > SUSPECT_MAX_COUNT || isInflectionOfKnownWord(needle)) {
             return null;
         }
         for (Suggestion option : suggest(needle, MAX_DISTANCE, 20)) {
@@ -137,6 +145,96 @@ public final class SpellChecker {
         }
         return changed.isEmpty() ? null : new Correction(String.join(" ", corrected), changed);
     }
+
+    /**
+     * Checks free text as the user types it (the "Why this program?" statement). Each word of three
+     * or more letters is looked up in the AVL tree; an unknown word is reported only when the trie
+     * walk finds a close, common word, so names and rare terms the corpus never uses are left
+     * alone. A rare corpus word that is probably a typo of a much more frequent one is reported too.
+     * Capitalised words after the first word of a sentence and words with inner capitals (names,
+     * acronyms) are skipped. Cost: O(W log V) lookups plus one bounded trie walk per unknown word.
+     */
+    public List<Issue> checkText(String text, int maxIssues) {
+        List<Issue> issues = new ArrayList<>();
+        if (text == null || vocabulary == null || maxIssues <= 0) {
+            return issues;
+        }
+        java.util.regex.Matcher matcher = TEXT_WORD.matcher(text);
+        int sentenceStart = 0;
+        while (matcher.find() && issues.size() < maxIssues) {
+            String raw = matcher.group();
+            boolean startsSentence = text.substring(sentenceStart, matcher.start()).isBlank()
+                    || text.substring(0, matcher.start()).matches("(?s).*[.!?:\\n]\\s*$");
+            sentenceStart = matcher.end();
+            if (raw.length() < 3 || raw.contains("'") || hasInnerCapital(raw)
+                    || (!startsSentence && Character.isUpperCase(raw.charAt(0)))) {
+                continue;
+            }
+            String word = raw.toLowerCase(Locale.ROOT);
+            if (Tokens.isStopword(word)) {
+                continue;
+            }
+            List<Suggestion> options;
+            if (isInflectionOfKnownWord(word)) {
+                continue;
+            }
+            if (known(word)) {
+                Suggestion intended = likelyIntended(word);
+                options = intended == null ? List.of() : List.of(intended);
+            } else {
+                options = new ArrayList<>();
+                int allowed = word.length() >= 8 ? MAX_DISTANCE : 1;
+                for (Suggestion option : suggest(word, allowed, 3)) {
+                    if (option.frequency() >= MIN_TEXT_SUGGESTION_COUNT && !Tokens.isStopword(option.word())
+                            && option.word().charAt(0) == word.charAt(0)) {
+                        options.add(option);
+                    }
+                }
+            }
+            if (!options.isEmpty()) {
+                issues.add(new Issue(raw, matcher.start(), matcher.end(), matchCase(raw, options)));
+            }
+        }
+        return issues;
+    }
+
+    /**
+     * True for "worked", "volunteered", "studies" when "work", "volunteer", "study" are known: the
+     * pages are a small dictionary, so a regular ending on a known stem is accepted, not flagged.
+     */
+    private boolean isInflectionOfKnownWord(String word) {
+        for (String[] rule : INFLECTIONS) {
+            if (word.length() > rule[0].length() + 2 && word.endsWith(rule[0])) {
+                String stem = word.substring(0, word.length() - rule[0].length()) + rule[1];
+                if (known(stem) || (stem.length() > 3 && stem.charAt(stem.length() - 1) == stem.charAt(stem.length() - 2)
+                        && known(stem.substring(0, stem.length() - 1)))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasInnerCapital(String word) {
+        for (int i = 1; i < word.length(); i++) {
+            if (Character.isUpperCase(word.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<String> matchCase(String raw, List<Suggestion> options) {
+        List<String> out = new ArrayList<>();
+        for (Suggestion option : options) {
+            String word = option.word();
+            out.add(Character.isUpperCase(raw.charAt(0)) ? Character.toUpperCase(word.charAt(0)) + word.substring(1) : word);
+        }
+        return out;
+    }
+
+    /** A doubtful word in free text: where it is and what to replace it with, best first. */
+    public record Issue(String word, int start, int end, List<String> suggestions) {}
 
     private static int allowedDistance(String needle, int maxDistance) {
         return needle.length() <= 4 ? Math.min(1, maxDistance) : maxDistance;

@@ -191,6 +191,114 @@
     update();
   }
 
+  function csrfOf(el) {
+    var form = el.form || el.closest("form") || document;
+    var input = form.querySelector("input[name='csrf']") || document.querySelector("input[name='csrf']");
+    return input ? input.value : "";
+  }
+
+  // ---------------------------------------------------------------- spelling in the statement (trie + AVL on the server)
+  function setupSpell(area) {
+    var wrap = document.createElement("div");
+    wrap.className = "spellwrap";
+    area.parentNode.insertBefore(wrap, area);
+    var backdrop = document.createElement("div");
+    backdrop.className = "spell-backdrop";
+    backdrop.setAttribute("aria-hidden", "true");
+    wrap.appendChild(backdrop);
+    wrap.appendChild(area);
+    var note = document.getElementById(area.id.replace(/^f-/, "e-") + "-spell");
+    var issues = [], lastText = null;
+
+    function paint() {
+      backdrop.textContent = "";
+      var text = area.value, at = 0;
+      issues.forEach(function (issue) {
+        if (text.slice(issue.start, issue.end) !== issue.word) return;
+        backdrop.appendChild(document.createTextNode(text.slice(at, issue.start)));
+        var mark = document.createElement("mark");
+        mark.className = "misspelt";
+        mark.textContent = issue.word;
+        backdrop.appendChild(mark);
+        at = issue.end;
+      });
+      backdrop.appendChild(document.createTextNode(text.slice(at) + "\n"));
+      // Grow with the text so neither layer scrolls and the underlines stay under their words.
+      area.style.height = "auto";
+      area.style.height = (area.scrollHeight + 2) + "px";
+      backdrop.scrollTop = area.scrollTop;
+    }
+
+    function replace(issue, word) {
+      if (area.value.slice(issue.start, issue.end) !== issue.word) return;
+      var shift = word.length - issue.word.length;
+      area.value = area.value.slice(0, issue.start) + word + area.value.slice(issue.end);
+      issues = issues.filter(function (other) { return other !== issue; });
+      issues.forEach(function (other) {
+        if (other.start > issue.start) { other.start += shift; other.end += shift; }
+      });
+      area.focus();
+      area.setSelectionRange(issue.start + word.length, issue.start + word.length);
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+
+    function render() {
+      paint();
+      if (!note) return;
+      note.textContent = "";
+      var live = issues.filter(function (issue) { return area.value.slice(issue.start, issue.end) === issue.word; });
+      note.hidden = !live.length;
+      if (!live.length) return;
+      var label = document.createElement("span");
+      label.className = "muted small";
+      label.textContent = live.length === 1 ? "Check this spelling:" : "Check these spellings:";
+      note.appendChild(label);
+      live.forEach(function (issue) {
+        issue.suggestions.slice(0, 2).forEach(function (word) {
+          var chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "chip soft small fixchip";
+          var wrong = document.createElement("s");
+          wrong.textContent = issue.word;
+          chip.appendChild(wrong);
+          chip.appendChild(document.createTextNode(" \u2192 "));
+          var right = document.createElement("b");
+          right.textContent = word;
+          chip.appendChild(right);
+          chip.title = "Replace \u201c" + issue.word + "\u201d with \u201c" + word + "\u201d";
+          chip.addEventListener("click", function () { replace(issue, word); });
+          note.appendChild(chip);
+        });
+      });
+    }
+
+    var check = debounce(function () {
+      var text = area.value;
+      if (text === lastText) return;
+      lastText = text;
+      if (text.trim().length < 3) { issues = []; render(); return; }
+      var body = new URLSearchParams();
+      body.set("text", text);
+      body.set("csrf", csrfOf(area));
+      fetch(area.dataset.spell, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString()
+      }).then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (result) {
+          if (!result || area.value !== text) return;
+          issues = result.issues;
+          render();
+        })
+        .catch(function () { /* spelling help is optional */ });
+    }, 350);
+
+    area.addEventListener("input", function () { paint(); check(); });
+    area.addEventListener("scroll", function () { backdrop.scrollTop = area.scrollTop; });
+    check();
+  }
+
   // ---------------------------------------------------------------- advisor: crawl progress
   function setupCrawl(box) {
     if (box.dataset.running !== "true") return;
@@ -218,6 +326,7 @@
     document.querySelectorAll("[data-validate]").forEach(setupValidation);
     document.querySelectorAll("[data-match]").forEach(setupMatch);
     document.querySelectorAll("textarea[data-counter]").forEach(setupCounter);
+    document.querySelectorAll("textarea[data-spell]").forEach(setupSpell);
     document.querySelectorAll("[data-crawl-status]").forEach(setupCrawl);
     document.querySelectorAll("form[data-confirm]").forEach(function (form) {
       form.addEventListener("submit", function (e) {

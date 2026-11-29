@@ -238,6 +238,7 @@ public final class PortalServer {
             case "/admin/crawl/cancel" -> { requireMethod(c, "POST"); advisor.cancelCrawl(c); }
             case "/api/complete" -> { requireMethod(c, "GET"); api.apiComplete(c); }
             case "/api/validate" -> { requireMethod(c, "POST"); api.apiValidate(c); }
+            case "/api/spell" -> { requireMethod(c, "POST"); api.apiSpell(c); }
             case "/api/applications" -> { requireMethod(c, "GET"); api.apiApplications(c); }
             case "/api/crawl/status" -> { requireMethod(c, "GET"); api.apiCrawlStatus(c); }
             case "/healthz" -> Web.text(c.ex, 200, "ok");

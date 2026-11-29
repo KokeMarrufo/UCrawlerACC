@@ -69,6 +69,30 @@ class SpellingOnBundledDataTest {
         assertFalse(search.search(SearchService.Request.of("the of and")).ok());
     }
 
+    @Test
+    void theStatementCheckFlagsTyposButNotNamesInflectionsOrRareWords() {
+        String statement = "I graduated from the University of Windsor and worked as a developer at Shopify, where I "
+                + "built data pipelines. I want to deepen my knowlege of statistics and applied reserch. "
+                + "Priya volunteered with me. Thank you for considering my aplication.";
+        List<SpellChecker.Issue> issues = checker.checkText(statement, 20);
+        assertEquals(List.of("knowlege", "reserch", "aplication"), issues.stream().map(SpellChecker.Issue::word).toList());
+        SpellChecker.Issue first = issues.get(0);
+        assertEquals("knowlege", statement.substring(first.start(), first.end()), "offsets point at the word");
+        assertEquals("knowledge", first.suggestions().get(0));
+        assertEquals("application", issues.get(2).suggestions().get(0));
+
+        assertEquals("Research", checker.checkText("Reserch matters.", 5).get(0).suggestions().get(0),
+                "a capitalised first word keeps its capital");
+        assertTrue(checker.checkText("", 5).isEmpty());
+        assertEquals(1, checker.checkText("knowlege reserch aplication", 1).size(), "the issue limit is respected");
+    }
+
+    @Test
+    void regularEndingsOnKnownWordsAreNotTreatedAsCorpusTypos() {
+        assertNull(checker.likelyIntended("worked"), "\"worked\" is \"work\" + ed, not a typo of it");
+        assertNull(checker.fix("worked"), "so a search for it is not auto-corrected either");
+    }
+
     private static List<String> words(List<SearchService.Completion> completions) {
         return completions.stream().map(SearchService.Completion::query).toList();
     }
