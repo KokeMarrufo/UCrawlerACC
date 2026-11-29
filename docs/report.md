@@ -9,10 +9,12 @@ COMP 8547 Advanced Computing Concepts, Fall 2026, University of Windsor (Dr. Ole
 | | |
 |---|---|
 | Group name | `[[GROUP NAME]]` |
-| Members | Jorge Marufo (GitHub `KokeMarrufo`) · GitHub user `GIFP` (`[[full name]]`) · `[[MEMBER 3]]` · `[[MEMBER 4]]` · `[[MEMBER 5, if any]]` |
+| Members | Jorge Marrufo (GitHub `KokeMarrufo`) · GitHub user `GIFP` (`[[full name]]`) · `[[MEMBER 3]]` · `[[MEMBER 4]]` · `[[MEMBER 5, if any]]` |
 | Variant | Graduate and post-graduate program data crawled from five Canadian universities: University of Toronto, University of Alberta, University of British Columbia, University of Windsor and McGill University. Users are **alumni** who search programs and apply to them (suggested by the TA). |
 
 **Task (copied from the brief).** Build a back-end Java application that uses the course concepts and includes: a web crawler; an HTML parser; spell checking (a vocabulary built from all existing words in the text files, alternative suggestions when there are no results, edit distance to compare the input with the source words); word completion; frequency count (number of occurrences of a word in a specific URL); search frequency (words searched before and how many times); page ranking (importance of a result based on the number of occurrences, via sorting, heaps or other data structures); inverted indexing (a map from words to their locations in documents for fast search); data validation using regular expressions; and finding patterns using regular expressions. Suggested extension: crawl 3–5 websites (one per member), compare the data, and recommend programs based on the user's needs.
+
+*Note on "text files":* our crawled pages are stored as compact HTML snapshots, `data/pages/<university>/<id>.html` (406 files), not `.txt` files. `HtmlParser` turns each one into the visible text that the vocabulary, the inverted index, the counts and the facts are built from.
 
 **What we built.** One web portal for alumni. They search the official program pages of all five universities, compare programs that fit their budget and interests, and apply. Advisors review applications and refresh the data. Every required feature runs inside that flow; there is no page or tab for a course feature on its own (section 5).
 
@@ -20,7 +22,7 @@ COMP 8547 Advanced Computing Concepts, Fall 2026, University of Windsor (Dr. Ole
 
 The repository history records two contributors:
 
-- **Jorge Marufo (`KokeMarrufo`)** wrote the initial project (commits *Initialize project*, *Add the graduate program finder*, *Apply the first review round…*, *Add a budget fit and the defense materials*). According to the project brief, his own pieces are the UBC Selenium crawler, the trie and edit-distance spell checker, and the regex validators (email, Canadian phone) and extractors (dates, URLs, phones, emails, prices).
+- **Jorge Marrufo (`KokeMarrufo`)** wrote the initial project (commits *Initialize project*, *Add the graduate program finder*, *Apply the first review round…*, *Add a budget fit and the defense materials*). According to the project brief, his own pieces are the UBC Selenium crawler, the trie and edit-distance spell checker, and the regex validators (email, Canadian phone) and extractors (dates, URLs, phones, emails, prices).
 - **`GIFP`** added the University of Toronto catalog (commit *Add University of Toronto catalog to slot 2*).
 
 The combined export in `data/import/combined-programs.csv` (408 programs, 51 columns) came from the group's earlier crawl. The repository does not say who produced each university's rows.
@@ -29,21 +31,21 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 
 | Module | Java files | Owner |
 |---|---|---|
-| UBC crawler | `finder.sources.ubc.UbcSource`, `UbcSeleniumCrawler`, `PageInteractions`, `DetailScraper`; `finder.crawl.DriverConfig` | Jorge Marufo (per the brief) |
+| UBC crawler | `finder.sources.ubc.UbcSource`, `UbcSeleniumCrawler`, `PageInteractions`, `DetailScraper`; `finder.crawl.DriverConfig` | Jorge Marrufo (per the brief) |
 | U of T crawler | `finder.sources.toronto.TorontoSource` | `[[OWNER]]` (catalog data added by `GIFP`) |
 | Alberta crawler | `finder.sources.alberta.AlbertaSource` | `[[OWNER]]` |
 | Windsor crawler | `finder.sources.windsor.WindsorSource` | `[[OWNER]]` |
 | McGill crawler | `finder.sources.mcgill.McGillSource` | `[[OWNER]]` |
 | Shared crawl engine | `finder.crawl.WebCrawler`, `HttpPageFetcher`, `PageFetcher`, `PageStore`, `CsvWriter`, `CatalogLoader`, `CsvRows`, `AtomicFiles`, `Columns`, `Program`, `CrawlReport`; `finder.sources.CrawlPipeline`, `CrawlContext`, `CrawlStatusStore`, `SourceRegistry`, `UniversitySource`, `CombinedCsvImporter`, `CrawlMain` | `[[OWNER]]` |
 | HTML parser | `finder.text.HtmlParser`, `Tokens`, `Snippet`, `MissingPageException` | `[[OWNER]]` |
-| Spell checking | `finder.text.SpellChecker`, `EditDistance`, `AvlTree`, `Vocabulary` | Jorge Marufo (per the brief: trie + edit distance) / `[[OWNER]]` |
-| Word completion | `finder.text.Trie`, `WordCompletion` | Jorge Marufo (per the brief) / `[[OWNER]]` |
+| Spell checking | `finder.text.SpellChecker`, `EditDistance`, `AvlTree`, `Vocabulary` | Jorge Marrufo (per the brief: trie + edit distance) / `[[OWNER]]` |
+| Word completion | `finder.text.Trie`, `WordCompletion` | Jorge Marrufo (per the brief) / `[[OWNER]]` |
 | Inverted index | `finder.index.InvertedIndex`, `Posting` | `[[OWNER]]` |
 | Frequency count | `finder.index.FrequencyCount` | `[[OWNER]]` |
 | Search frequency | `finder.index.SearchFrequency` | `[[OWNER]]` |
 | Page ranking | `finder.rank.BinaryHeap`, `KeywordRanker`, `MergeSort`, `WeightModel`, `WeightedMergeSort` | `[[OWNER]]` |
-| Regex validation | `finder.regex.FieldValidator` | Jorge Marufo (per the brief: email, phone) / `[[OWNER]]` |
-| Regex pattern finding | `finder.regex.PatternFinder` | Jorge Marufo (per the brief: dates, URLs, phones, emails, prices) / `[[OWNER]]` |
+| Regex validation | `finder.regex.FieldValidator` | Jorge Marrufo (per the brief: email, phone) / `[[OWNER]]` |
+| Regex pattern finding | `finder.regex.PatternFinder` | Jorge Marrufo (per the brief: dates, URLs, phones, emails, prices) / `[[OWNER]]` |
 | Corpus | `finder.universities.Corpus`, `SearchDocument`, `ProgramProfile` | `[[OWNER]]` |
 | Program fit (recommendation) | `finder.match.ProgramFit` | `[[OWNER]]` |
 | Portal | `finder.portal.PortalServer`, `SearchService`, `Views`, `Web`, `AuthStore`, `SessionManager`, `LoginThrottle`, `ApplicationStore`, `CrawlService`; `src/main/resources/web/app.js`, `app.css` | `[[OWNER]]` |

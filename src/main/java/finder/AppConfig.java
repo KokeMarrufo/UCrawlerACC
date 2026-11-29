@@ -1,6 +1,8 @@
 package finder;
 
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneId;
 
 /**
  * Every runtime setting in one place. Each value is read from a JVM system property first,
@@ -22,10 +24,17 @@ import java.nio.file.Path;
  * </pre>
  */
 public final class AppConfig {
+    /** Deadlines, "days left" and every time shown in the portal use the course's time zone. */
+    public static final ZoneId ZONE = ZoneId.of("America/Toronto");
     public static final String DEFAULT_ADMIN_PASSWORD = "Advisor#2026";
     public static final String DEFAULT_DEMO_PASSWORD = "Alumni#2026";
 
     private AppConfig() {}
+
+    /** Today's date in {@link #ZONE}, whatever the server's own time zone is. */
+    public static LocalDate today() {
+        return LocalDate.now(ZONE);
+    }
 
     public static Path dataDir() {
         return Path.of(value("finder.data", "FINDER_DATA", "data"));

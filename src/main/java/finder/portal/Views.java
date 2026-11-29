@@ -2,7 +2,13 @@ package finder.portal;
 
 import finder.crawl.Program;
 
+import finder.AppConfig;
+
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
 
@@ -17,6 +23,54 @@ import static finder.portal.Web.escape;
  */
 final class Views {
     static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+    static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a z", Locale.ENGLISH);
+
+    /**
+     * A stored timestamp ("2026-11-29T20:36:03Z", with or without fractions; old files without the
+     * zone are UTC) as Toronto time: "29 Nov 2026, 3:36 PM EST". Text that is not a time is returned as is.
+     */
+    static final int TITLE_MAX = 60;
+    private static final String SITE = " · Graduate Program Finder";
+
+    /**
+     * The browser tab title, at most {@link #TITLE_MAX} characters: the page name and the site name, or
+     * just the page name (cut at a word, with an ellipsis) when both do not fit.
+     */
+    static String documentTitle(String title) {
+        String name = title == null ? "" : title.replaceAll("\\s+", " ").trim();
+        if (name.isEmpty()) {
+            return SITE.substring(3);
+        }
+        if (name.length() + SITE.length() <= TITLE_MAX) {
+            return name + SITE;
+        }
+        if (name.length() <= TITLE_MAX) {
+            return name;
+        }
+        int cut = name.lastIndexOf(' ', TITLE_MAX - 1);
+        if (cut < TITLE_MAX / 2) {
+            cut = TITLE_MAX - 1;
+        }
+        return name.substring(0, cut).replaceAll("[\\s,;:·–-]+$", "") + "…";
+    }
+
+    static String when(String stored) {
+        if (stored == null || stored.isBlank()) {
+            return "";
+        }
+        String value = stored.trim();
+        Instant instant;
+        try {
+            instant = Instant.parse(value);
+        } catch (DateTimeParseException notAnInstant) {
+            try {
+                instant = LocalDateTime.parse(value).toInstant(ZoneOffset.UTC);
+            } catch (DateTimeParseException notATime) {
+                return value;
+            }
+        }
+        return WHEN.format(instant.atZone(AppConfig.ZONE));
+    }
 
     private Views() {}
 
@@ -29,13 +83,14 @@ final class Views {
         StringBuilder out = new StringBuilder(body.length() + 4096);
         out.append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">")
                 .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
-                .append("<title>").append(escape(page.title())).append(" · Graduate Program Finder</title>")
+                .append("<title>").append(escape(documentTitle(page.title()))).append("</title>")
                 .append("<link rel=\"stylesheet\" href=\"/static/app.css\">")
                 .append("<script src=\"/static/app.js\" defer></script></head><body>");
         out.append("<header class=\"topbar\"><div class=\"topbar-inner\">")
                 .append("<a class=\"brand\" href=\"").append(page.user() == null ? "/" : "/app").append("\">")
                 .append("<span class=\"logo\" aria-hidden=\"true\">GP</span><span>Graduate Program Finder")
-                .append("<small>Alumni portal</small></span></a>");
+                .append("<small>").append(page.user() != null && page.user().isAdmin() ? "Advisor desk" : "Alumni portal")
+                .append("</small></span></a>");
         if (page.user() != null) {
             out.append("<nav class=\"mainnav\" aria-label=\"Main\">");
             nav(out, page, "search", "/app", "Search");

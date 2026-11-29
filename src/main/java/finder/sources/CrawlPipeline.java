@@ -44,7 +44,7 @@ public final class CrawlPipeline {
         for (Program program : programs) {
             program.setUniversityId(source.id());
         }
-        context.log().accept(source.shortName() + ": " + programs.size() + " cached program(s)");
+        context.log().accept(source.shortName() + ": " + finder.crawl.CrawlReport.count(programs.size(), "cached program", "cached programs"));
 
         if (context.discover() && !context.cancelled().get()) {
             List<Program> discovered;
@@ -56,8 +56,9 @@ public final class CrawlPipeline {
             }
             int before = programs.size();
             programs = merge(programs, discovered);
-            context.log().accept(source.shortName() + ": discovery found " + discovered.size()
-                    + " page(s), " + (programs.size() - before) + " new program(s)");
+            context.log().accept(source.shortName() + ": discovery found "
+                    + finder.crawl.CrawlReport.count(discovered.size(), "page", "pages") + ", "
+                    + finder.crawl.CrawlReport.count(programs.size() - before, "new program", "new programs"));
             if (programs.size() > before) {
                 try {
                     CsvWriter.save(programs, csv);
@@ -133,7 +134,7 @@ public final class CrawlPipeline {
                 PageStore.save(context.pagesDir(), source.id(), program.getId(), result.finalUrl(), result.body());
                 report.pageSaved();
                 if (report.pagesSaved() % 25 == 0) {
-                    context.log().accept(source.shortName() + ": " + report.pagesSaved() + " page(s) saved");
+                    context.log().accept(source.shortName() + ": " + finder.crawl.CrawlReport.count(report.pagesSaved(), "page", "pages") + " saved");
                 }
             } catch (IOException ex) {
                 report.failure(program.getUrl(), "could not save snapshot: " + ex.getMessage());

@@ -148,6 +148,7 @@
     var body = new URLSearchParams();
     body.set("field", el.dataset.validate);
     body.set("value", el.value);
+    body.set("csrf", csrfOf(el));
     return fetch("/api/validate", {
       method: "POST",
       credentials: "same-origin",

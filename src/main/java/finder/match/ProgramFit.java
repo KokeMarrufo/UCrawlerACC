@@ -1,5 +1,6 @@
 package finder.match;
 
+import finder.AppConfig;
 import finder.crawl.Program;
 import finder.rank.MergeSort;
 import finder.regex.FieldValidator;
@@ -49,6 +50,9 @@ import java.util.Map;
  * inside the search results; there is no separate page for it.
  */
 public final class ProgramFit {
+    private static final java.time.format.DateTimeFormatter DAY =
+            java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH);
+
     public static final double W_INTEREST = 0.45;
     public static final double W_COST = 0.30;
     public static final double W_DEADLINE = 0.15;
@@ -155,7 +159,7 @@ public final class ProgramFit {
 
     public static Result recommend(Corpus corpus, SpellChecker spellChecker, Request request, LocalDate today) {
         Request req = request == null ? Request.any() : request;
-        LocalDate now = today == null ? LocalDate.now() : today;
+        LocalDate now = today == null ? AppConfig.today() : today;
 
         List<String> terms = Tokens.queryTerms(req.interests());
         SpellChecker.Correction correction = spellChecker == null ? null : spellChecker.correct(terms);
@@ -195,7 +199,7 @@ public final class ProgramFit {
     public static Evaluation evaluate(Corpus corpus, List<Program> pool, List<String> interestTerms, Request request,
                                       LocalDate today, boolean requireEveryInterestWord) {
         Request req = request == null ? Request.any() : request;
-        LocalDate now = today == null ? LocalDate.now() : today;
+        LocalDate now = today == null ? AppConfig.today() : today;
         List<String> meaningful = interestTerms == null ? List.of() : interestTerms;
         Map<String, Integer> excluded = new LinkedHashMap<>();
         List<Candidate> candidates = new ArrayList<>();
@@ -309,11 +313,11 @@ public final class ProgramFit {
             } else if (candidate.deadline().open()) {
                 deadlineScore = 1.0;
                 long days = ChronoUnit.DAYS.between(now, candidate.deadline().date());
-                reasons.add("Apply by " + candidate.deadline().date() + " (" + days + " days left, "
+                reasons.add("Apply by " + DAY.format(candidate.deadline().date()) + " (" + days + " days left, "
                         + candidate.deadline().source() + ")");
             } else {
                 deadlineScore = 0;
-                flags.add("Deadline " + candidate.deadline().date() + " has passed");
+                flags.add("Deadline " + DAY.format(candidate.deadline().date()) + " has passed");
             }
             Double rate = candidate.profile().offerRate();
             double admission;

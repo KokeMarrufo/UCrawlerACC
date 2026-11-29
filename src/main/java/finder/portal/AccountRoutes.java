@@ -1,5 +1,6 @@
 package finder.portal;
 
+import finder.AppConfig;
 import finder.universities.Corpus;
 
 import java.io.IOException;
@@ -72,7 +73,7 @@ final class AccountRoutes {
 
     void signup(Ctx c) throws IOException {
         Map<String, String> form = postForm(c);
-        AuthStore.Registration registration = auth.register(form, LocalDate.now());
+        AuthStore.Registration registration = auth.register(form, AppConfig.today());
         if (!registration.ok()) {
             Map<String, String> keep = new HashMap<>(form);
             keep.remove("password");

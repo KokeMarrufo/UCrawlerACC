@@ -1,5 +1,6 @@
 package finder.portal;
 
+import finder.AppConfig;
 import finder.crawl.Program;
 import finder.match.ProgramFit;
 import finder.regex.FieldValidator;
@@ -40,27 +41,26 @@ final class AlumniRoutes {
         }
         String q = c.param("q");
         String uni = c.param("uni");
-        if (!uni.isEmpty() && SourceRegistry.byId(uni) == null) {
-            uni = "";
-        }
+        // An unknown id (an old bookmark, a typo) is reported by the search, not silently widened.
+        boolean unknownUni = !uni.isEmpty() && SourceRegistry.byId(uni) == null;
         SearchService.Sort sort = switch (c.param("sort")) {
             case "value" -> SearchService.Sort.VALUE;
             case "fit" -> SearchService.Sort.FIT;
             default -> SearchService.Sort.RELEVANCE;
         };
         Map<String, String> filters = SearchPage.filterValues(c.query());
-        ProgramFit.Parsed parsed = ProgramFit.parse(filters, LocalDate.now());
+        ProgramFit.Parsed parsed = ProgramFit.parse(filters, AppConfig.today());
         ProgramFit.Request fit = parsed.ok() ? parsed.request() : null;
         SearchService.Request request = new SearchService.Request(q, uni, user.username(), sort,
                 fit != null && fit.international(), parseInt(c.param("page"), 1), "1".equals(c.param("exact")), fit);
         SearchService.Result result = null;
-        if (!q.isEmpty() || request.fitting()) {
+        if (!q.isEmpty() || request.fitting() || unknownUni) {
             result = search.search(request);
         }
         String flash = "welcome".equals(c.param("flash")) ? "Welcome, " + user.firstName()
                 + ". Your alumni account is ready: search below, and open \u201cFits my budget\u201d to filter by tuition and deadline."
                 : null;
-        SearchPage.Model model = new SearchPage.Model(result, q, uni, sort, filters, parsed.errors(), search.corpus().stats(),
+        SearchPage.Model model = new SearchPage.Model(result, q, unknownUni ? "" : uni, sort, filters, parsed.errors(), search.corpus().stats(),
                 search.recent(user.username()), search.trending(8), search.searchFrequency().totalSearches());
         String title = !q.isEmpty() ? q : result != null ? "Programs that fit" : "Search";
         Web.html(c.ex, 200, SearchPage.render(c.page(title, "search", flash, "ok"), model));
@@ -93,7 +93,7 @@ final class AlumniRoutes {
             form.put("email", user.email());
             form.put("phone", user.phone());
         }
-        LocalDate today = LocalDate.now();
+        LocalDate today = AppConfig.today();
         ApplicationStore.Application existing = user.isAdmin() ? null : applications.active(user.username(), id);
         ProgramPage.Model model = new ProgramPage.Model(program, document, corpus.profile(id),
                 corpus.universityName(program.getUniversityId()), corpus.facts(id), search.topWords(id, 12),
@@ -114,7 +114,7 @@ final class AlumniRoutes {
             throw new Web.BadRequest(404, "We could not find that program.");
         }
         ProgramProfile profile = search.corpus().profile(program.getId());
-        LocalDate today = LocalDate.now();
+        LocalDate today = AppConfig.today();
         if (profile != null && profile.closed(today)) {
             form.remove("csrf");
             programPage(c, form, Map.of(ApplicationStore.FORM_ERROR, "Applications for this program closed on "

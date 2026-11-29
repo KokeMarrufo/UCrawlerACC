@@ -1,5 +1,6 @@
 package finder.portal;
 
+import finder.AppConfig;
 import finder.regex.FieldValidator;
 import finder.text.SpellChecker;
 
@@ -42,10 +43,11 @@ final class ApiRoutes {
         Web.json(c.ex, 200, json.append(']').toString());
     }
 
+    /** One field checked as it is typed. Needs the page's CSRF token, like every other POST. */
     void apiValidate(Ctx c) throws IOException {
-        Map<String, String> form = Web.readForm(c.ex);
+        Map<String, String> form = postForm(c);
         String field = form.getOrDefault("field", "");
-        String message = FieldValidator.checkField(field, form.getOrDefault("value", ""), LocalDate.now());
+        String message = FieldValidator.checkField(field, form.getOrDefault("value", ""), AppConfig.today());
         if ("Unknown field.".equals(message)) {
             throw new Web.BadRequest(400, "Unknown field.");
         }

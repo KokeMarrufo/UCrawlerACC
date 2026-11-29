@@ -1,5 +1,6 @@
 package finder.portal;
 
+import finder.AppConfig;
 import finder.crawl.Program;
 import finder.index.FrequencyCount;
 import finder.index.SearchFrequency;
@@ -315,7 +316,7 @@ public final class SearchService {
                     pool.add(program);
                 }
             }
-            evaluation = ProgramFit.evaluate(current.corpus(), pool, terms, request.fitOrAny(), LocalDate.now(), false);
+            evaluation = ProgramFit.evaluate(current.corpus(), pool, terms, request.fitOrAny(), AppConfig.today(), false);
             for (ProgramFit.Pick pick : evaluation.picks()) {
                 fitById.put(pick.program().getId(), pick);
             }
@@ -406,7 +407,7 @@ public final class SearchService {
      */
     private Result browse(Engine current, Request request, long started) {
         ProgramFit.Evaluation evaluation = ProgramFit.evaluate(current.corpus(), current.corpus().programs(), List.of(),
-                request.fitOrAny(), LocalDate.now(), false);
+                request.fitOrAny(), AppConfig.today(), false);
         Map<String, Integer> facetsCount = new HashMap<>();
         List<ProgramFit.Pick> kept = new ArrayList<>();
         for (ProgramFit.Pick pick : evaluation.picks()) {

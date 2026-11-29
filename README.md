@@ -21,6 +21,8 @@ Then open <http://127.0.0.1:8747/>.
 
 Alumni can also create their own account on the landing page. The old `admin`/`admin` account is disabled at startup. Accounts, applications and search history are created on first run in `data/users.tsv`, `data/applications.csv` and `data/search-*.tsv`. These files are git-ignored, so deleting them resets the demo.
 
+**Locked out during the demo?** Five wrong passwords for one username within five minutes lock that username for the rest of the five minutes (thirty failures lock the IP address). The lock is kept in memory only, so either wait five minutes or stop the portal (Ctrl+C) and start it again; nothing on disk needs deleting. The accounts themselves are not affected.
+
 **Eclipse:** File → Import → Maven → Existing Maven Projects, then run `finder.portal.PortalServer` as a Java application.
 **VS Code:** use the launch configuration *Graduate Program Finder portal*.
 
@@ -107,7 +109,7 @@ The first line of output says `Selenium crawler with faculty and degree filters 
 | File | Contents |
 |---|---|
 | `data/<university>_programs.csv` | One catalog per university (UBC 61, Toronto 157, Alberta 120, Windsor 45, McGill 25), with the same 26 columns |
-| `data/pages/<university>/<id>.txt` | Parsed text of each official program page, with its source URL and fetch time |
+| `data/pages/<university>/<id>.html` | A compact HTML snapshot of each official program page (main content only, no scripts, navigation or nested documents), with its source URL and fetch time in `<meta>` tags. The parser reads these files; they are the "text files" the vocabulary, index and counts are built from |
 | `data/import/combined-programs.csv` | The group's combined export that seeded Alberta, Windsor and McGill |
 | `data/crawl-status.tsv` | Result of the last refresh for each university |
 

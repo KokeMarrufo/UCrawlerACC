@@ -344,6 +344,20 @@ class PortalFlowTest {
         assertEquals(403, alumni.get("/api/crawl/status").statusCode());
         HttpResponse<String> validate = alumni.post("/api/validate", Map.of("field", "gpa", "value", "4.5"));
         assertTrue(validate.body().contains("4.33"), validate.body());
+        String unknownUni = alumni.get("/app?q=data&uni=harvard").body();
+        assertTrue(unknownUni.contains("Unknown university filter."), "an unknown filter is reported, not dropped");
+        assertTrue(unknownUni.contains("Search all universities"));
+        assertTrue(alumni.get("/app?uni=harvard").body().contains("Unknown university filter."));
+        String advisorTitle = alumni.get("/program?id=" + server.search().corpus().programs().get(0).getId()).body();
+        Matcher title = Pattern.compile("<title>([^<]*)</title>").matcher(advisorTitle);
+        assertTrue(title.find() && title.group(1).length() <= 60, "tab titles stay short");
+        assertEquals(403, alumni.post("/api/validate", Map.of("field", "gpa", "value", "3", "csrf", "forged")).statusCode(),
+                "field checks need the page's CSRF token");
+        Browser visitor = new Browser(server);
+        visitor.get("/");
+        HttpResponse<String> signupCheck = visitor.post("/api/validate", Map.of("field", "email", "value", "nope"));
+        assertEquals(200, signupCheck.statusCode(), "the sign-up form's anonymous token works");
+        assertTrue(signupCheck.body().contains("\"ok\":false"), signupCheck.body());
     }
 
     @Test
@@ -384,12 +398,34 @@ class PortalFlowTest {
         Files.createDirectories(applications.resolve("blocker"));
         Browser ana = new Browser(server);
         ana.signIn("alumni", "Alumni#2026");
-        HttpResponse<String> failed = ana.post("/apply", applicationForm(server.search().corpus().programs().get(0).getId()));
+        // The failure is deliberate: keep its SEVERE record out of the build output, but check it was logged.
+        java.util.logging.Logger log = java.util.logging.Logger.getLogger(PortalServer.class.getName());
+        List<java.util.logging.LogRecord> records = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.logging.Handler capture = new java.util.logging.Handler() {
+            @Override public void publish(java.util.logging.LogRecord record) { records.add(record); }
+            @Override public void flush() {}
+            @Override public void close() {}
+        };
+        boolean parents = log.getUseParentHandlers();
+        log.setUseParentHandlers(false);
+        log.addHandler(capture);
+        HttpResponse<String> failed;
+        try {
+            failed = ana.post("/apply", applicationForm(server.search().corpus().programs().get(0).getId()));
+        } finally {
+            log.removeHandler(capture);
+            log.setUseParentHandlers(parents);
+        }
         assertEquals(500, failed.statusCode());
         assertTrue(failed.body().contains("Reference <code>"));
         assertFalse(failed.body().contains("Exception"));
         assertFalse(failed.body().contains("at finder."));
         assertTrue(server.applications().all().isEmpty(), "nothing was changed");
+        Matcher reference = Pattern.compile("Reference <code>([^<]+)</code>").matcher(failed.body());
+        assertTrue(reference.find());
+        assertTrue(records.stream().anyMatch(r -> r.getLevel() == java.util.logging.Level.SEVERE
+                && r.getMessage().contains(reference.group(1)) && r.getThrown() != null),
+                "the details and stack trace go to the server log under the same reference");
     }
 
     @Test

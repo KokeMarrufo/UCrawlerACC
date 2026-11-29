@@ -88,9 +88,15 @@ public final class CrawlReport {
     }
 
     public String summary() {
-        return String.format("%s: %d page(s) fetched, %d saved, %d program(s), %d failure(s), %d retry(ies), %.1fs%s",
-                label, fetched, pagesSaved, programs, failures.size(), retries, elapsed().toMillis() / 1000.0,
-                robotsBlocked == 0 ? "" : ", " + robotsBlocked + " skipped by robots.txt");
+        return String.format(java.util.Locale.US, "%s: %s fetched, %d saved, %s, %s, %s, %.1fs%s",
+                label, count(fetched, "page", "pages"), pagesSaved, count(programs, "program", "programs"),
+                count(failures.size(), "failure", "failures"), count(retries, "retry", "retries"),
+                elapsed().toMillis() / 1000.0, robotsBlocked == 0 ? "" : ", " + robotsBlocked + " skipped by robots.txt");
+    }
+
+    /** "1 page", "3 pages". */
+    public static String count(int n, String one, String many) {
+        return n + " " + (n == 1 ? one : many);
     }
 
     public record Failure(String url, String reason) {}

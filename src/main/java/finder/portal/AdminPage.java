@@ -39,7 +39,7 @@ final class AdminPage {
             for (ApplicationStore.Application a : m.applications()) {
                 Program program = m.corpus().programById(a.programId());
                 out.append("<tr><td><code>").append(escape(a.id())).append("</code><br><small class=\"muted\">")
-                        .append(escape(a.createdAt().replace('T', ' '))).append("</small></td><td><strong>")
+                        .append(escape(when(a.createdAt()))).append("</small></td><td><strong>")
                         .append(escape(a.fullName().isBlank() ? a.username() : a.fullName())).append("</strong><br><small>")
                         .append(escape(a.email())).append("<br>").append(escape(a.formattedPhone())).append("<br>GPA ")
                         .append(escape(a.gpa())).append(" · ").append(escape(a.startTerm())).append("</small></td><td>");
@@ -88,7 +88,7 @@ final class AdminPage {
                     .append("</span></td><td><small>").append(escape(source == null ? "" : source.crawlerDescription()))
                     .append("</small></td><td>")
                     .append(stat.programs()).append("</td><td>").append(stat.savedPages()).append("</td><td><small>")
-                    .append(entry == null ? "never" : escape(entry.finishedAt().replace('T', ' ').replaceAll("\\.\\d+Z$", "Z")))
+                    .append(entry == null ? "never" : escape(when(entry.finishedAt())))
                     .append("</small></td><td><small>").append(entry == null ? "" : escape(entry.summary())).append("</small></td></tr>");
         }
         out.append("</tbody></table></div>");
@@ -114,7 +114,7 @@ final class AdminPage {
         }
         out.append("</div>");
         if (!m.corpus().warnings().isEmpty()) {
-            out.append("<details><summary>").append(m.corpus().warnings().size()).append(" loading note(s)</summary><ul class=\"small\">");
+            out.append("<details><summary>").append(finder.crawl.CrawlReport.count(m.corpus().warnings().size(), "loading note", "loading notes")).append("</summary><ul class=\"small\">");
             m.corpus().warnings().stream().limit(50).forEach(w -> out.append("<li>").append(escape(w)).append("</li>"));
             out.append("</ul></details>");
         }

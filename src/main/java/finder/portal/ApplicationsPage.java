@@ -40,8 +40,8 @@ final class ApplicationsPage {
             if (!a.note().isBlank()) {
                 out.append("<p class=\"note\"><strong>Advisor note:</strong> ").append(escape(a.note())).append("</p>");
             }
-            out.append("<p class=\"muted small\">Submitted ").append(escape(a.createdAt().replace('T', ' ')))
-                    .append(" · updated ").append(escape(a.updatedAt().replace('T', ' '))).append("</p></div>");
+            out.append("<p class=\"muted small\">Submitted ").append(escape(when(a.createdAt())))
+                    .append(" · updated ").append(escape(when(a.updatedAt()))).append("</p></div>");
             if (a.withdrawable()) {
                 out.append("<form method=\"post\" action=\"/applications/withdraw\" data-confirm=\"Withdraw this application?\">")
                         .append(csrf(page.csrf())).append("<input type=\"hidden\" name=\"id\" value=\"").append(escape(a.id()))

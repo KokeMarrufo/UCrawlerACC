@@ -1,5 +1,6 @@
 package finder.portal;
 
+import finder.AppConfig;
 import finder.crawl.Program;
 import finder.index.SearchFrequency;
 import finder.match.ProgramFit;
@@ -164,7 +165,12 @@ final class SearchPage {
 
         SearchService.Result r = m.result();
         if (!r.ok()) {
-            out.append("<div class=\"empty\"><h2>").append(escape(r.error())).append("</h2></div>");
+            out.append("<div class=\"empty\"><h2>").append(escape(r.error())).append("</h2>");
+            if (r.error().startsWith("Unknown university filter")) {
+                out.append("<p><a href=\"").append(escape(m.q().isEmpty() ? "/app" : "/app?q=" + encode(m.q())))
+                        .append("\">Search all universities</a></p>");
+            }
+            out.append("</div>");
             return layout(page, out.toString());
         }
         if (r.autoCorrected() && r.correction() != null) {
@@ -313,7 +319,7 @@ final class SearchPage {
             if (tuition != null) {
                 out.append("<span class=\"meta\">").append(ProgramFit.money(tuition)).append("/yr domestic</span>");
             }
-            ProgramProfile.Deadline deadline = profile.deadline(false, LocalDate.now());
+            ProgramProfile.Deadline deadline = profile.deadline(false, AppConfig.today());
             if (deadline != null) {
                 out.append("<span class=\"meta ").append(deadline.open() ? "open" : "closed").append("\">")
                         .append(deadline.open() ? "Apply by " : "Closed ").append(DAY.format(deadline.date())).append("</span>");

@@ -158,7 +158,7 @@ public final class FieldValidator {
      */
     public static String checkField(String field, String rawValue, LocalDate today) {
         String value = rawValue == null ? "" : rawValue.trim();
-        LocalDate now = today == null ? LocalDate.now() : today;
+        LocalDate now = today == null ? finder.AppConfig.today() : today;
         return switch (field == null ? "" : field) {
             case "username" -> validUsername(value) ? ""
                     : "3–32 characters: start with a letter, then letters, digits, dot, underscore or hyphen.";

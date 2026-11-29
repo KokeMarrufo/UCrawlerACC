@@ -101,7 +101,7 @@ final class ProgramPage {
             out.append("<p class=\"muted small\">Most mentioned topics. Pick one to find similar programs.</p><div class=\"chips\">");
             for (FrequencyCount.WordCount wc : m.topWords()) {
                 out.append("<a class=\"chip soft\" href=\"/app?q=").append(escape(encode(wc.word())))
-                        .append("\" title=\"Mentioned ").append(wc.count()).append(" times on this page\">")
+                        .append("\" title=\"Mentioned ").append(wc.count()).append(wc.count() == 1 ? " time" : " times").append(" on this page\">")
                         .append(escape(wc.word())).append(" <b>").append(wc.count()).append("</b></a>");
             }
             out.append("</div>");
@@ -116,7 +116,7 @@ final class ProgramPage {
             fact(out, "Saved snapshot", "data/pages/" + doc.snapshot());
         }
         if (!doc.fetchedAt().isBlank()) {
-            fact(out, "Fetched", doc.fetchedAt());
+            fact(out, "Fetched", when(doc.fetchedAt()));
         }
         out.append("</dl></section></div>");
 
@@ -142,7 +142,7 @@ final class ProgramPage {
             out.append("<p><span class=\"pill s-").append(escape(existing.status().replace(' ', '-')))
                     .append("\">").append(escape(existing.status())).append("</span> <code>").append(escape(existing.id()))
                     .append("</code></p>").append(timeline(existing.status()))
-                    .append("<p class=\"muted small\">Submitted ").append(escape(existing.createdAt().replace('T', ' ')))
+                    .append("<p class=\"muted small\">Submitted ").append(escape(when(existing.createdAt())))
                     .append(". You can only have one application per program.</p>")
                     .append("<a class=\"btn block\" href=\"/applications\">View my applications</a></section>");
             return out.toString();
