@@ -110,10 +110,10 @@ class IndexTest {
     void topicsSkipWordsEveryProgramPageUsesAndCourseCodes() {
         String page = "Program requirements: full time program. Take CHL 398, CHL 401 and CHL 5004 in Epidemiology. "
                 + "FCE 69 counts. Epidemiology seminar on epidemiology methods. MBA 2027 intake; MBA cohort; MBA. "
-                + "IELTS 6.5 overall, IELTS required, ielts.";
+                + "IELTS 6.5 overall, IELTS required, ielts. Complete 2.0 FCE in year one and 1.5 FCEs later; 0.5 FCE.";
         List<String> words = FrequencyCount.topWords(page, 10).stream().map(FrequencyCount.WordCount::word).toList();
         assertEquals("epidemiology", words.get(0));
-        for (String noise : List.of("program", "requirements", "full", "time", "chl", "fce")) {
+        for (String noise : List.of("program", "requirements", "full", "time", "chl", "fce", "fces")) {
             assertFalse(words.contains(noise), noise + " in " + words);
         }
         assertTrue(words.contains("mba"), "a year after a word does not make it a course code");

@@ -34,9 +34,11 @@ public final class FrequencyCount {
             "master", "masters", "academic", "complete", "completed", "completion", "identified", "least", "last",
             "mid", "four", "five", "additional", "level", "direct", "postdoctoral", "gps", "fgps", "sgs",
             "ubc", "mcgill", "toronto", "waterloo", "windsor", "uwindsor", "alberta");
-    /** "CHL 398", "FCE 69", "COMP 8547": an upper-case code followed by a number that is not a year. */
+    /** "CHL 398", "COMP 8547": an upper-case code followed by a number that is not a year. */
     private static final Pattern COURSE_CODE = Pattern.compile(
             "\\b([A-Z]{2,4})\\s?(?!(?:19|20)\\d{2}\\b)\\d{2,4}[A-Z]?\\b(?![.,]\\d)");
+    /** "2.0 FCEs", "0.5 FCE": an upper-case unit right after an amount. */
+    private static final Pattern UNIT_CODE = Pattern.compile("\\b\\d+(?:\\.\\d+)?\\s?([A-Z]{2,4})(s?)\\b");
 
     private final InvertedIndex index;
 
@@ -103,6 +105,13 @@ public final class FrequencyCount {
         Matcher matcher = COURSE_CODE.matcher(text);
         while (matcher.find()) {
             codes.merge(Tokens.fold(matcher.group(1)), 1, Integer::sum);
+        }
+        Matcher unit = UNIT_CODE.matcher(text);
+        while (unit.find()) {
+            String code = Tokens.fold(unit.group(1));
+            if (!"gpa".equals(code)) {
+                codes.merge(code + unit.group(2), 1, Integer::sum);
+            }
         }
         return codes;
     }
