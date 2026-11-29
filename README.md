@@ -1,42 +1,28 @@
 # Graduate Program Finder
 
-Java back end for searching graduate programs. The UBC crawler is the one that already ran for Assignment 1. Search, ranking, spell check, and the student and admin pages work offline from `data/ubc_programs.csv`. Four other university slots stay empty until a teammate adds `data/slot-2.csv` (and slot-3, slot-4, slot-5) with the same columns. There is no crawler for them, and no invented programs.
+COMP 8547 final project. Graduate Program Finder is a web portal for **alumni** looking for a graduate program at five Canadian universities: UBC, the University of Toronto, the University of Alberta, the University of Windsor and McGill. Alumni search the official program pages, compare programs that fit their budget and interests, and apply. Advisors review the applications and keep the program data up to date.
 
-A window is not required. The portal is a small JDK web server so a demo can log in, search, apply, and accept or reject.
+The data is already in the repository: 408 programs and 406 parsed program pages, so the demo needs no network connection and no browser driver.
 
-## What you need
+## Run it (one command)
 
-- JDK 21
-- Maven
-- VS Code with the Extension Pack for Java, if you want the launch configs in `.vscode/`
-- Chrome and ChromeDriver only for a live crawl. The portal and `mvn test` do not open a browser.
-
-## Run the portal in VS Code
-
-1. Open this folder.
-2. Wait until Java finishes importing the Maven project.
-3. Run the launch config **Graduate Program Finder portal**.
-
-It listens on `0.0.0.0:8747`. Open [http://127.0.0.1:8747](http://127.0.0.1:8747).
-
-Demo accounts: `student` / `student` and `admin` / `admin`. Students can register. Passwords are stored as salted SHA-256 hashes in `data/users.tsv`.
-
-## Run the portal with Maven
+Requirements: JDK 21 and Maven 3.8 or newer.
 
 ```bash
-mvn -q exec:java
+mvn -q compile exec:java
 ```
 
-Other mains:
+Then open <http://127.0.0.1:8747/>.
 
-```bash
-mvn -q exec:java -Dexec.mainClass=finder.analysis.IndexBenchmark
-mvn -q exec:java -Dexec.mainClass=finder.crawl.Main -Dwebdriver.chrome.driver=/path/to/chromedriver
-```
+| Role | Username | Password |
+|---|---|---|
+| Alumni (demo) | `alumni` | `Alumni#2026` |
+| Advisor | `advisor` | `Advisor#2026` |
 
-`CHROMEDRIVER` or `CHROME_DRIVER_PATH` works instead of the system property. There is no hardcoded driver path.
+Alumni can also create their own account on the landing page. The old `admin`/`admin` account is disabled at startup. Accounts, applications and search history are created on first run in `data/users.tsv`, `data/applications.csv` and `data/search-*.tsv`. These files are git-ignored, so deleting them resets the demo.
 
-`PORTAL_PORT` or `-Dportal.port=8747` changes the port. Do not use 3000, 5173, or 8080 if other tools are already bound there.
+**Eclipse:** File → Import → Maven → Existing Maven Projects, then run `finder.portal.PortalServer` as a Java application.
+**VS Code:** use the launch configuration *Graduate Program Finder portal*.
 
 ## Tests
 
@@ -44,38 +30,79 @@ mvn -q exec:java -Dexec.mainClass=finder.crawl.Main -Dwebdriver.chrome.driver=/p
 mvn test
 ```
 
-Tests use HTML fixtures and the checked-in CSV. They do not contact UBC.
+There are 173 JUnit 5 tests. None of them touch the network: the crawler tests use a fake site and a local HTTP server, and the portal tests start a real server on a free port with a temporary data folder.
+
+## Demo walkthrough (the whole flow, about 6 minutes)
+
+Every course feature appears as part of what an alumnus is doing; none of them has its own page or tab. Screenshots of each step are in [`docs/screenshots/`](docs/screenshots/).
+
+1. **Landing page.** Sign in as `alumni` / `Alumni#2026`. The sign-up form beside it checks each field as you type (username, email, password strength, graduation month).
+2. **Search page.** Beside the search box are *Your recent searches* and *Trending with alumni*, the most searched words with their counts (search frequency). Type `mach`: the dropdown completes the word from the page text and shows how often each completion appears (word completion). After a few searches, clicking the empty box lists your recent searches in the same dropdown.
+3. Type `enginering` or `machne lea`. The dropdown offers *Did you mean engineering* / *machine learning* while you type (spell checking). Submit `machine lerning`: results for the words that matched come back with a *Did you mean machine learning?* link. Submit `enginering`: nothing matches the misspelling, so the search runs on *engineering* and says so, with a link to search the original wording anyway.
+4. Click *Search for enginering anyway*, or search `enginering desgn` that way. No program matches, so the page lists *Did you mean one of these?* alternatives for each misspelled word from the page vocabulary, closest first (hover a chip to see how many letters differ). A word with nothing within two edits, such as `xyzzyq`, says so.
+5. **Results.** Pick a university in the filter and search `data science`. Each card shows how many times each word appears on that program's page (frequency count), the requirements read from the page, and the next deadline. Open **Why this rank?** on a card to see the signals behind the order (page ranking). Switch the sort to *Best value*: the closest matches stay first and are ordered by tuition, minimum time and offer rate. A *Recent:* row of chips sits under the search bar.
+6. **Program page.** Open a result. *From the official page* lists the deadlines, fees, admission requirements, emails and phone numbers found in the saved page (regex pattern finding). *What this page talks about* shows how many times your search words appear and the page's most frequent topics, which are links to new searches.
+7. **Apply** on the same page. Enter a bad email, a GPA of `5.2` or a phone number with letters: each field is flagged as you leave it, and the server repeats the same checks on submit (regex validation). Applying twice to the same program is refused.
+8. **Program fit** (nav: *Program fit*). Enter interests such as `machine learning`, a tuition cap and a format. Each university's best matches are shown side by side with a score breakdown.
+9. **My applications** shows the status, which refreshes on its own.
+10. Sign out and sign in as `advisor` / `Advisor#2026`. The **Advisor desk** lists every application (accept or reject) and the *Program data* table: one row per university with its source, program count, saved pages and last refresh. **Refresh** recrawls one university in the background. Cached pages are only replaced when a fetch succeeds, and a quiet data check confirms the saved ids, fees and dates are well formed.
+
+## Configuration
+
+Each setting is read from a `-D` system property, then an environment variable, then the default. No path is tied to one machine.
+
+| Setting | Property | Environment | Default |
+|---|---|---|---|
+| Data folder | `finder.data` | `FINDER_DATA` | `data` |
+| Page snapshots | `finder.pages` | `FINDER_PAGES` | `<data>/pages` |
+| Host | `portal.host` | `PORTAL_HOST` | `127.0.0.1` (`0.0.0.0` to share on a LAN) |
+| Port | `portal.port` | `PORTAL_PORT` | `8747` |
+| Session idle timeout (minutes) | `portal.sessionMinutes` | `PORTAL_SESSION_MINUTES` | `30` |
+| Advisor password | `finder.adminPassword` | `FINDER_ADMIN_PASSWORD` | `Advisor#2026` |
+| Demo alumni password | `finder.demoPassword` | `FINDER_DEMO_PASSWORD` | `Alumni#2026` |
+| Delay between page requests (ms) | `finder.crawlDelay` | `FINDER_CRAWL_DELAY_MS` | `700` |
+| Pages per crawl | `finder.maxPages` | `FINDER_MAX_PAGES` | `400` |
+| ChromeDriver (UBC listing only) | `webdriver.chrome.driver` | `CHROMEDRIVER` or `CHROME_DRIVER_PATH` | none |
+
+Example: `mvn -q compile exec:java -Dportal.port=9000`.
+
+## Refreshing the data from the command line
+
+The portal's advisor desk does the same thing; the command line is there for scripting.
+
+```bash
+mvn -q compile exec:java -Dexec.mainClass=finder.sources.CrawlMain -Dexec.args="all --max-pages 20"
+mvn -q compile exec:java -Dexec.mainClass=finder.sources.CrawlMain -Dexec.args="windsor --discover"
+mvn -q compile exec:java -Dexec.mainClass=finder.sources.CrawlMain -Dexec.args="import data/import/combined-programs.csv alberta windsor mcgill"
+mvn -q compile exec:java -Dexec.mainClass=finder.analysis.IndexBenchmark
+```
+
+- A refresh fetches each program page again (plain HTTP with timeouts, retries and a size cap), parses it, and saves a compact snapshot under `data/pages/<university>/`. If a page fails, its old snapshot is kept. The catalog CSV is replaced atomically and never with an empty file.
+- `--discover` also walks the university's program listing (breadth-first, same host and path prefix only) to add new programs. Existing rows are never dropped.
+- Known limitation: the UBC listing needs a browser (Selenium and ChromeDriver), and the Alberta and McGill listings are built with JavaScript, so `--discover` cannot read them. Their program lists come from the group's combined export in `data/import/`. Refreshing program pages works for all five universities without a browser.
+- `IndexBenchmark` times a full scan against an index lookup. It is a measurement for the report and is not part of the portal.
 
 ## Data
 
-- `data/ubc_programs.csv` is the 61-row UBC extract. A live crawl overwrites it and writes `data/pages/<program-id>.html` and `.txt`.
-- Until those page files exist, search indexes the CSV cells (name, faculty, tuition, dates, and the other extracted columns). That is not a written program description.
-- `data/applications.csv` stores program id, student, details, status (`pending`, `accepted`, or `rejected`), and time.
-- `data/search-frequency.tsv` counts words that have been searched.
+| File | Contents |
+|---|---|
+| `data/<university>_programs.csv` | One catalog per university (UBC 61, Toronto 157, Alberta 120, Windsor 45, McGill 25), with the same 26 columns |
+| `data/pages/<university>/<id>.txt` | Parsed text of each official program page, with its source URL and fetch time |
+| `data/import/combined-programs.csv` | The group's combined export that seeded Alberta, Windsor and McGill |
+| `data/crawl-status.tsv` | Result of the last refresh for each university |
 
-## What the pages do
+## Code layout
 
-- Search uses the hash inverted index, then a binary heap ordered by how often the query words occur. Leave the box blank and turn weights on to order every program in the selected university.
-- The analysis section can time one full scan against the index. That measurement runs only when asked.
-- If nothing matches, spell check suggests vocabulary words within edit distance 2. Completion walks the same AVL tree while you type.
-- Optional weights re-rank the matches with mergesort. Cost is first-year tuition (domestic or international). Time is the minimum completion time in months. Admission is offers divided by applications when both numbers exist. Lower cost and shorter time rank higher. A higher offer rate ranks higher. If a number is missing, that criterion is dropped and the other weights are renormalized. The formula is on the student page.
-- Fit a budget: a tuition cap and a month cap drop programs that do not fit. Mergesort orders the rest. Programs missing tuition or completion time are left out.
-- Frequency count is per word per URL. Pattern search is separate from the tuition, date, and program-id checks (for example `VGMMSC-CA`).
-- A student sees only their applications. The list polls every few seconds. An admin sees every application and can accept or reject.
+| Package | What it holds |
+|---|---|
+| `finder.sources` | One adapter module per university (`ubc`, `toronto`, `alberta`, `windsor`, `mcgill`), the crawl pipeline, the combined-export importer and the CLI |
+| `finder.crawl` | Breadth-first web crawler, HTTP fetcher, page store, CSV reading and atomic writing |
+| `finder.text` | HTML parser, tokenizer, AVL tree, trie, edit distance, spell checker, word completion |
+| `finder.index` | Inverted index, per-page frequency count, search frequency |
+| `finder.rank` | Binary heap, keyword ranking, merge sort, value weights |
+| `finder.regex` | Form and data validation, extraction of facts from page text |
+| `finder.universities` | The searchable corpus built from all five universities |
+| `finder.match` | Program fit |
+| `finder.portal` | HTTP server, sessions, accounts, applications, pages |
 
-## Live crawl
-
-`finder.crawl.Main` still filters Faculty of Science and Faculty of Applied Science. The degree dropdown on the UBC listing exposes Master's and Doctoral. Doctoral is the PhD level; the page does not have a label spelled "PhD". Each detail page is saved under `data/pages/`, including the about / overview block when the page has one. Column names are unchanged. Missing cells stay empty strings.
-
-## Layout
-
-- `finder.crawl` crawler, CSV load, page files
-- `finder.text` HTML parser, AVL vocabulary, completion, spell check
-- `finder.index` inverted index, per-URL frequency, search history
-- `finder.rank` binary heap and weighted mergesort
-- `finder.regex` cell validation and pattern search
-- `finder.analysis` full-scan versus index timings
-- `finder.universities` UBC plus four empty slots
-- `finder.portal` sign-in, applications, and pages
-
-Eclipse can import the same Maven project. This repo is edited in VS Code.
+`docs/report.md` maps each feature to its classes and data structures, `docs/presentation.md` is the presentation script, and `docs/defense-answers.md` has prepared answers for the question round.
