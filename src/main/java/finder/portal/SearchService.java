@@ -391,10 +391,10 @@ public final class SearchService {
                 complete.add(entry.getKey());
             }
             if (request.universityId().isEmpty() || request.universityId().equals(program.getUniversityId())) {
-                List<String> nameWords = Tokens.words(program.getName());
+                List<String> nameWords = Tokens.meaningfulNameWords(program.getName());
                 int inName = 0;
                 for (String term : terms) {
-                    if (!Tokens.isGenericNameWord(term) && nameWords.contains(term)) {
+                    if (nameWords.contains(term)) {
                         inName++;
                     }
                 }

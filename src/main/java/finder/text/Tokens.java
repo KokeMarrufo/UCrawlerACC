@@ -49,7 +49,7 @@ public final class Tokens {
      * these says nothing about which program the user wants, so it does not count as a name match.
      */
     public static final Set<String> GENERIC_NAME_WORDS = Set.of(
-            "master", "masters", "doctor", "doctoral", "doctorate", "philosophy", "phd", "science", "sciences",
+            "master", "masters", "doctor", "doctoral", "doctorate", "philosophy", "phd",
             "arts", "art", "msc", "ma", "mba", "meng", "masc", "med", "mfa", "llm", "degree", "program",
             "programs", "graduate", "certificate", "diploma", "applied", "studies", "specialization",
             "thesis", "course", "based", "option", "professional", "advanced");
@@ -76,6 +76,30 @@ public final class Tokens {
 
     public static boolean isGenericNameWord(String word) {
         return word != null && GENERIC_NAME_WORDS.contains(word);
+    }
+
+    private static final Set<String> DEGREE_HEADS = Set.of("master", "masters", "doctor", "doctorate");
+
+    /**
+     * The words of a program name that say what it is about: generic degree words dropped, and
+     * "science"/"arts" dropped only as the degree itself, right after "Master of" / "Doctor of"
+     * ("Master of Science in Computer Science" keeps the second "science"; "Data Science" keeps it).
+     */
+    public static List<String> meaningfulNameWords(String name) {
+        List<String> words = words(name);
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < words.size(); i++) {
+            String word = words.get(i);
+            if (isGenericNameWord(word)) {
+                continue;
+            }
+            boolean degree = (word.equals("science") || word.equals("sciences") || word.equals("arts"))
+                    && i >= 2 && words.get(i - 1).equals("of") && DEGREE_HEADS.contains(words.get(i - 2));
+            if (!degree && !STOPWORDS.contains(word)) {
+                out.add(word);
+            }
+        }
+        return out;
     }
 
     /** Lowercase with accents removed: "Montréal" → "montreal". */

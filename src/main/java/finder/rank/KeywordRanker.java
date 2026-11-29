@@ -11,7 +11,8 @@ import java.util.Map;
  *
  * <p>A page ranks higher when it contains more of the distinct query words; then when it uses the
  * query as an exact phrase at all; then when more query words are in the program's name (generic
- * degree words such as "master" or "science" are not counted, see {@code Tokens.GENERIC_NAME_WORDS});
+ * degree words such as "master" are not counted, nor "science" right after "Master of", see
+ * {@code Tokens.meaningfulNameWords});
  * then when the phrase occurs more often; then when the words occur more often in total. Counting
  * distinct words first stops a page that repeats one word ("science" ×60) from beating a page that
  * mentions every word the user typed, and putting the phrase before name words keeps "MSc Computing

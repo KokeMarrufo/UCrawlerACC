@@ -70,7 +70,7 @@ Only when the original words match nothing and the corrected query does match so
 ## Page ranking
 
 **Why a heap?**
-`KeywordRanker` builds a `BinaryHeap` over every matching page in O(n) (bottom-up heapify) and pops only the 10 shown, O(k log n), instead of sorting every match. The ordering is: number of query words matched, then words in the program name, then phrase hits, then total occurrences, then name and id as stable tie-breaks. The *Why this rank?* detail on each card lists those signals.
+`KeywordRanker` builds a `BinaryHeap` over every matching page in O(n) (bottom-up heapify) and pops only the 10 shown, O(k log n), instead of sorting every match. The ordering (`KeywordRanker.ORDER`) is: number of query words matched, then whether the query occurs as a phrase at all, then query words in the program name (generic degree words such as "master" are not counted, and "science" only when it is the degree itself, right after "Master of"/"Doctor of"), then the number of phrase hits, then total occurrences, then name and id as stable tie-breaks. The *Why this rank?* detail on each card lists those signals.
 
 **Why not just sort the results?**
 Sorting n matches costs O(n log n) and orders all of them, but a page shows 10. Building the heap bottom-up is O(n), and popping k is O(k log n). For "data science" (n = 274 matching pages, k = 10) that is roughly 2·274 + 10·2·8 ≈ 700 comparisons for the heap against 274·8 ≈ 2,200 for a full sort, and the gap grows with n. Page p pops p·10, so the cost stays bounded. *Best value* and *Fits my budget* sorts use the same heap (`topBy`) with a different comparator. Merge sort is used only where the whole list is needed in a stable order.

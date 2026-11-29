@@ -363,19 +363,20 @@ final class SearchPage {
         }
         out.append("<li>").append(hit.score()).append(hit.score() == 1 ? " mention" : " mentions").append(" in total</li>");
         if (hit.fit() != null) {
-            out.append(fitBreakdown(hit.fit(), true)).append("</ul><p class=\"muted small\">Programs that mention every ")
-                    .append("word come first; within each group the best fit for your filters comes first.</p></details>");
+            out.append(fitBreakdown(hit.fit(), true)).append("</ul><p class=\"muted small\">Programs that mention more of ")
+                    .append("your words come first; within each group the best fit for your filters comes first.</p></details>");
             return out.toString();
         }
         if (hit.value() != null && Double.isFinite(hit.value().score())) {
             out.append("<li>Value score ").append(String.format(java.util.Locale.ROOT, "%.2f", hit.value().score()))
                     .append(": cost, minimum time and offer rate compared with the other matches</li></ul>")
-                    .append("<p class=\"muted small\">Programs that mention every word come first, then those that use ")
+                    .append("<p class=\"muted small\">Programs that mention more of your words come first, then those that use ")
                     .append("your words as a phrase; within each group the best value comes first.</p></details>");
             return out.toString();
         }
-        return out.append("</ul><p class=\"muted small\">Programs that mention every word come first, then programs with ")
-                .append("those words in their name, then exact phrases, then the most mentions.</p></details>").toString();
+        return out.append("</ul><p class=\"muted small\">Order: programs that mention more of your words come first; ")
+                .append("then those that use your words as a phrase; then those with more of your words in the program ")
+                .append("name; then more phrase uses; then the most mentions.</p></details>").toString();
     }
 
     /** The fit score as its four weighted parts, then the reasons and the missing-data flags. */

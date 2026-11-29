@@ -47,7 +47,8 @@ class SearchServiceTest {
         assertEquals(List.of("UW0000000001", "UW0000000002", "MG0000000001"), ids(result));
         SearchService.Hit cs = result.hits().get(0);
         assertEquals(Map.of("computer", 2, "science", 2), cs.termCounts());
-        assertEquals(1, cs.nameTerms(), "\"science\" is in most degree names, so only \"computer\" counts");
+        assertEquals(2, cs.nameTerms(), "\"Computer Science\" counts both words; the degree's own \"Science\" (after "
+                + "\"Master of\") does not add a third");
         assertEquals(2, cs.phraseHits());
         assertEquals("computer science", cs.phrase());
         assertTrue(cs.snippet().stream().anyMatch(part -> part.hit()));

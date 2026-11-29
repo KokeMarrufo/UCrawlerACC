@@ -48,7 +48,7 @@
 
 *Open "Why this rank?".*
 
-"**Page ranking** uses a binary max-heap built over all matching pages in linear time. We pop only the ten results on the screen. The order is: pages that mention every word, then words in the program name, then the exact phrase, then total occurrences. This small detail explains it for each card."
+"**Page ranking** uses a binary max-heap built over all matching pages in linear time. We pop only the ten results on the screen. The order is: pages that mention more of your words, then pages with the exact phrase, then words in the program name, then total occurrences. This small detail explains it for each card."
 
 *Switch the sort to Best value.*
 

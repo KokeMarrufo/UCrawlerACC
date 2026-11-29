@@ -26,6 +26,9 @@ class TextStructuresTest {
         assertTrue(Tokens.queryTerms("the of the").isEmpty(), "a query of only stopwords has no terms");
         assertTrue(Tokens.isGenericNameWord("master"));
         assertFalse(Tokens.isGenericNameWord("nursing"));
+        assertEquals(List.of("computer", "science"), Tokens.meaningfulNameWords("Master of Science in Computer Science"));
+        assertEquals(List.of("data", "science"), Tokens.meaningfulNameWords("MSc Data Science"));
+        assertEquals(List.of("nursing"), Tokens.meaningfulNameWords("Doctor of Philosophy in Nursing"));
         assertTrue(Tokens.isStopword("and"));
         assertTrue(Tokens.words(null).isEmpty());
     }

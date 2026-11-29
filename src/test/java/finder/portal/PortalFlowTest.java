@@ -182,6 +182,9 @@ class PortalFlowTest {
         HttpResponse<String> corrected = ana.get("/app?q=enginering");
         assertTrue(corrected.body().contains("Showing results for <strong>engineering</strong>"), "spelling is fixed in the search");
         assertTrue(corrected.body().contains("Why this rank?"));
+        assertTrue(corrected.body().contains("come first; then those that use your words as a phrase; then those with more "
+                + "of your words in the program name; then more phrase uses; then the most mentions."),
+                "the rank explanation follows KeywordRanker.ORDER");
         assertTrue(corrected.body().contains("Recent:"), "search history sits next to the search bar");
 
         HttpResponse<String> complete = ana.get("/api/complete?q=engin");
