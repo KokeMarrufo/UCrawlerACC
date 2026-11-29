@@ -1,142 +1,195 @@
 package finder.universities;
 
 import finder.crawl.CatalogLoader;
-import finder.crawl.DetailScraper;
+import finder.crawl.Columns;
 import finder.crawl.PageStore;
 import finder.crawl.Program;
 import finder.index.InvertedIndex;
+import finder.regex.PatternFinder;
+import finder.sources.SourceRegistry;
+import finder.sources.UniversitySource;
 import finder.text.HtmlParser;
 import finder.text.Tokens;
 import finder.text.Vocabulary;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Offline catalog. Saved HTML is parsed when a crawl has left a file.
- * Otherwise the document text is the CSV fields that were actually extracted.
- * Those fields are not a substitute description of the program page.
+ * Everything the portal searches: every university's catalog, the parsed page behind each program,
+ * the inverted index and the vocabulary built from those pages.
+ *
+ * <p>A corpus is immutable once built. A crawl builds a new one and the portal swaps the reference,
+ * so a search never sees a half-built index.
+ *
+ * <p>Loading never fails as a whole because one university's data is bad: a missing or malformed
+ * catalog, a program without an id or URL, a duplicate, or an unreadable page snapshot is skipped
+ * and listed in {@link #warnings()} for the advisor's status panel.
  */
 public final class Corpus {
-    private final List<UniversitySlots.UniversitySlot> slots;
+    private final List<UniversitySource> universities;
     private final List<Program> programs;
     private final List<SearchDocument> documents;
+    private final List<String> warnings;
     private final InvertedIndex index = new InvertedIndex();
     private final Vocabulary vocabulary = new Vocabulary();
-    private final Map<String, Program> byUrl = new LinkedHashMap<>();
-    private final Map<String, Program> byId = new LinkedHashMap<>();
-    private final Map<String, SearchDocument> documentByUrl = new LinkedHashMap<>();
+    private final Map<String, Program> programById = new LinkedHashMap<>();
+    private final Map<String, SearchDocument> documentById = new LinkedHashMap<>();
+    private final Map<String, String> namesById = new LinkedHashMap<>();
+    private final Map<String, PatternFinder.Facts> facts = new ConcurrentHashMap<>();
+    private final Map<String, ProgramProfile> profiles = new ConcurrentHashMap<>();
 
-    private Corpus(List<UniversitySlots.UniversitySlot> slots, List<Program> programs, List<SearchDocument> documents) {
-        this.slots = List.copyOf(slots);
+    private Corpus(List<UniversitySource> universities, List<Program> programs, List<SearchDocument> documents,
+                   List<String> warnings) {
+        this.universities = List.copyOf(universities);
         this.programs = List.copyOf(programs);
         this.documents = List.copyOf(documents);
+        this.warnings = List.copyOf(warnings);
         for (Program program : this.programs) {
-            if (!program.getUrl().isBlank()) {
-                byUrl.putIfAbsent(program.getUrl(), program);
-            }
-            String id = program.getDetail("Program ID");
-            if (!id.isBlank()) {
-                byId.putIfAbsent(id, program);
-            }
+            programById.put(program.getId(), program);
+            namesById.put(program.getId(), program.getName());
         }
         for (SearchDocument document : this.documents) {
-            if (!document.url().isBlank()) {
-                documentByUrl.putIfAbsent(document.url(), document);
-            }
-            index.addDocument(document.url(), document.text());
+            documentById.put(document.docId(), document);
+            index.addDocument(document.docId(), document.text());
             vocabulary.addText(document.text());
         }
     }
 
-    public static Corpus load(Path dataDir) throws IOException {
-        List<UniversitySlots.UniversitySlot> slots = UniversitySlots.all();
+    /** Loads every registered university from {@code dataDir}, with page snapshots under {@code dataDir/pages}. */
+    public static Corpus load(Path dataDir) {
+        return load(dataDir, dataDir.resolve("pages"), SourceRegistry.all());
+    }
+
+    public static Corpus load(Path dataDir, Path pagesDir) {
+        return load(dataDir, pagesDir, SourceRegistry.all());
+    }
+
+    public static Corpus load(Path dataDir, Path pagesDir, List<UniversitySource> sources) {
         List<Program> programs = new ArrayList<>();
         List<SearchDocument> documents = new ArrayList<>();
-        for (UniversitySlots.UniversitySlot slot : slots) {
-            if (slot.csvFileName() == null) {
+        List<String> warnings = new ArrayList<>();
+        Set<String> seenIds = new HashSet<>();
+        for (UniversitySource source : sources) {
+            Path csv = dataDir.resolve(source.csvFileName());
+            if (!Files.isRegularFile(csv)) {
+                warnings.add(source.shortName() + ": no catalog at " + csv.getFileName() + ". Run the crawler to create it.");
                 continue;
             }
-            Path csv = dataDir.resolve(slot.csvFileName());
-            if (Files.notExists(csv)) {
-                if (slot.crawlerPresent()) {
-                    System.out.println("No catalog file for " + slot.name() + " at " + csv);
-                }
+            List<Program> loaded;
+            try {
+                loaded = CatalogLoader.load(csv);
+            } catch (IOException | RuntimeException ex) {
+                warnings.add(source.shortName() + ": could not read " + csv.getFileName() + " (" + ex.getMessage() + ").");
                 continue;
             }
             Set<String> seenUrls = new HashSet<>();
-            for (Program program : CatalogLoader.load(csv)) {
-                if (program.getUrl().isBlank()) {
-                    System.out.println("Skipping " + program.getName() + " in " + slot.id() + " because it has no URL.");
+            for (Program program : loaded) {
+                String id = program.getId();
+                if (id.isBlank() || program.getUrl().isBlank()) {
+                    warnings.add(source.shortName() + ": skipped \"" + program.getName() + "\" (no program id or URL).");
                     continue;
                 }
-                if (!seenUrls.add(program.getUrl())) {
-                    System.out.println("Skipping duplicate URL in " + slot.id() + ": " + program.getUrl());
+                if (!seenIds.add(id)) {
+                    warnings.add(source.shortName() + ": skipped duplicate program id " + id + ".");
                     continue;
                 }
+                if (!seenUrls.add(program.getUrl() + "|" + program.getName())) {
+                    warnings.add(source.shortName() + ": skipped duplicate row for " + program.getUrl() + ".");
+                    continue;
+                }
+                program.setUniversityId(source.id());
                 programs.add(program);
-                documents.add(documentFor(dataDir, slot, program));
+                documents.add(documentFor(pagesDir, source.id(), program, warnings));
             }
         }
-        return new Corpus(slots, programs, documents);
+        return new Corpus(sources, programs, documents, warnings);
     }
 
-    public static Corpus of(List<UniversitySlots.UniversitySlot> slots, List<Program> programs, List<SearchDocument> documents) {
+    /** A corpus over programs and documents built in memory (tests, or a custom catalog). */
+    public static Corpus of(List<UniversitySource> universities, List<Program> programs, List<SearchDocument> documents) {
         return new Corpus(
-                slots == null ? List.of() : slots,
+                universities == null ? List.of() : universities,
                 programs == null ? List.of() : programs,
-                documents == null ? List.of() : documents);
+                documents == null ? List.of() : documents,
+                List.of());
     }
 
-    public static SearchDocument documentFor(Path dataDir, UniversitySlots.UniversitySlot slot, Program program) throws IOException {
-        String id = PageStore.sanitize(program.getDetail("Program ID"));
-        Path html = dataDir.resolve("pages").resolve(id + ".html");
-        Path text = dataDir.resolve("pages").resolve(id + ".txt");
-        if (Files.isRegularFile(html)) {
-            HtmlParser.ParsedPage parsed = HtmlParser.read(html);
-            String url = parsed.url().isBlank() ? program.getUrl() : parsed.url();
-            return new SearchDocument(slot.id(), program.getDetail("Program ID"), program.getName(), url, parsed.text(), true);
+    /**
+     * The searchable document for a program: the parsed page snapshot when there is one (title,
+     * description and visible text), otherwise the catalog fields.
+     */
+    public static SearchDocument documentFor(Path pagesDir, String universityId, Program program, List<String> warnings) {
+        String id = program.getId();
+        Path snapshot = PageStore.pagePath(pagesDir, universityId, id);
+        if (!Files.isRegularFile(snapshot)) {
+            snapshot = PageStore.legacyPagePath(pagesDir, id);
         }
-        if (Files.isRegularFile(text)) {
-            String body = Files.readString(text, StandardCharsets.UTF_8);
-            return new SearchDocument(slot.id(), program.getDetail("Program ID"), program.getName(), program.getUrl(), body, true);
+        if (Files.isRegularFile(snapshot)) {
+            try {
+                HtmlParser.ParsedPage page = HtmlParser.read(snapshot);
+                String url = page.url().isBlank() ? program.getUrl() : page.url();
+                String text = joinLines(page.title(), page.description(), page.text());
+                if (!text.isBlank()) {
+                    return new SearchDocument(id, universityId, program.getName(), url, text,
+                            SearchDocument.TextSource.PAGE_SNAPSHOT,
+                            pagesDir.relativize(snapshot).toString().replace('\\', '/'), page.fetchedAt());
+                }
+                if (warnings != null) {
+                    warnings.add(universityId + "/" + id + ": saved page has no text; using catalog fields.");
+                }
+            } catch (IOException | RuntimeException ex) {
+                if (warnings != null) {
+                    warnings.add(universityId + "/" + id + ": could not parse saved page (" + ex.getMessage() + ").");
+                }
+            }
         }
-        return new SearchDocument(
-                slot.id(),
-                program.getDetail("Program ID"),
-                program.getName(),
-                program.getUrl(),
-                textFromFields(program),
-                false);
+        return new SearchDocument(id, universityId, program.getName(), program.getUrl(), textFromFields(program),
+                SearchDocument.TextSource.CATALOG_FIELDS, "", "");
     }
 
     public static String textFromFields(Program program) {
         StringBuilder text = new StringBuilder();
-        text.append(program.getSpecialization()).append('\n');
         text.append(program.getName()).append('\n');
+        text.append(program.getSpecialization()).append('\n');
         text.append(program.getFaculty()).append('\n');
-        for (String column : DetailScraper.COLUMNS) {
+        for (String column : Columns.stored()) {
+            if (column.equals(Columns.PROGRAM_ID)) {
+                continue;
+            }
             String value = program.getDetail(column);
             if (!value.isEmpty()) {
-                text.append(column).append(' ').append(value).append('\n');
+                text.append(column).append(": ").append(value).append('\n');
             }
         }
         return text.toString();
     }
 
+    private static String joinLines(String... parts) {
+        StringBuilder out = new StringBuilder();
+        for (String part : parts) {
+            if (part != null && !part.isBlank()) {
+                out.append(part.trim()).append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    /** Counts a word by reading every document's tokens: the baseline the index is measured against. */
     public static int scanCount(List<SearchDocument> documents, String word) {
         if (documents == null || word == null || word.isBlank()) {
             return 0;
         }
-        String needle = word.toLowerCase(java.util.Locale.ROOT);
+        String needle = Tokens.fold(word.trim());
         int count = 0;
         for (SearchDocument document : documents) {
             for (String token : Tokens.words(document.text())) {
@@ -148,8 +201,22 @@ public final class Corpus {
         return count;
     }
 
-    public List<UniversitySlots.UniversitySlot> slots() {
-        return slots;
+    public List<UniversitySource> universities() {
+        return universities;
+    }
+
+    public UniversitySource university(String id) {
+        for (UniversitySource source : universities) {
+            if (source.id().equals(id)) {
+                return source;
+            }
+        }
+        return null;
+    }
+
+    public String universityName(String id) {
+        UniversitySource source = university(id);
+        return source == null ? (id == null ? "" : id) : source.name();
     }
 
     public List<Program> programs() {
@@ -160,6 +227,10 @@ public final class Corpus {
         return documents;
     }
 
+    public List<String> warnings() {
+        return warnings;
+    }
+
     public InvertedIndex index() {
         return index;
     }
@@ -168,16 +239,16 @@ public final class Corpus {
         return vocabulary;
     }
 
-    public Program programByUrl(String url) {
-        return byUrl.get(url);
-    }
-
     public Program programById(String id) {
-        return id == null ? null : byId.get(id);
+        return id == null ? null : programById.get(id);
     }
 
-    public SearchDocument documentByUrl(String url) {
-        return documentByUrl.get(url);
+    public SearchDocument document(String id) {
+        return id == null ? null : documentById.get(id);
+    }
+
+    public Map<String, String> namesById() {
+        return Collections.unmodifiableMap(namesById);
     }
 
     public List<Program> programsForUniversity(String universityId) {
@@ -185,23 +256,58 @@ public final class Corpus {
             return programs;
         }
         List<Program> found = new ArrayList<>();
-        for (SearchDocument document : documents) {
-            if (!universityId.equals(document.universityId())) {
-                continue;
-            }
-            Program program = byUrl.get(document.url());
-            if (program != null) {
+        for (Program program : programs) {
+            if (universityId.equals(program.getUniversityId())) {
                 found.add(program);
             }
         }
         return found;
     }
 
-    public Map<String, String> namesByUrl() {
-        Map<String, String> names = new LinkedHashMap<>();
-        for (SearchDocument document : documents) {
-            names.put(document.url(), document.name());
+    /** Regex-extracted facts for a program page, computed once per corpus. */
+    public PatternFinder.Facts facts(String docId) {
+        SearchDocument document = document(docId);
+        if (document == null) {
+            return PatternFinder.extractFacts("");
         }
-        return names;
+        return facts.computeIfAbsent(docId, id -> PatternFinder.extractFacts(document.text()));
     }
+
+    public ProgramProfile profile(String docId) {
+        Program program = programById(docId);
+        if (program == null) {
+            return null;
+        }
+        return profiles.computeIfAbsent(docId, id -> ProgramProfile.of(program, document(id)));
+    }
+
+    /** Programs and saved pages per university, in registry order. */
+    public List<UniversityStats> stats() {
+        Map<String, int[]> counts = new LinkedHashMap<>();
+        for (UniversitySource source : universities) {
+            counts.put(source.id(), new int[2]);
+        }
+        for (SearchDocument document : documents) {
+            int[] row = counts.computeIfAbsent(document.universityId(), key -> new int[2]);
+            row[0]++;
+            if (document.savedPage()) {
+                row[1]++;
+            }
+        }
+        List<UniversityStats> out = new ArrayList<>();
+        counts.forEach((id, row) -> out.add(new UniversityStats(id, universityName(id), row[0], row[1])));
+        return out;
+    }
+
+    public int savedPageCount() {
+        int count = 0;
+        for (SearchDocument document : documents) {
+            if (document.savedPage()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public record UniversityStats(String id, String name, int programs, int savedPages) {}
 }
