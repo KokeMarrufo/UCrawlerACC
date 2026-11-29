@@ -1,12 +1,17 @@
 package finder.text;
 
 /**
- * Levenshtein distance (insert, delete, substitute, each cost 1).
+ * Edit distance with insert, delete, substitute and swap-two-adjacent-letters, each cost 1
+ * (the "optimal string alignment" form of Damerau–Levenshtein). Swaps are the most common typing
+ * slip: plain Levenshtein puts "pyschology" two edits from "psychology", this puts it one.
  *
- * <p>{@link #table} fills the full (m+1)×(n+1) dynamic-programming matrix, the textbook version.
- * {@link #distance(String, String, int)} computes the same value with two rows and stops as soon
- * as every cell of a row exceeds the limit; the spell checker uses that one because it compares
- * the query against thousands of vocabulary words and only cares about distances up to 2.
+ * <ul>
+ *   <li>{@link #table} fills the full (m+1)×(n+1) dynamic-programming matrix: O(m·n) time and space.</li>
+ *   <li>{@link #distance(String, String, int)} only computes the diagonal band
+ *       {@code max(1, i-k) ≤ j ≤ min(n, i+k)} of each row; every cell outside the band is k+1,
+ *       because reaching it needs more than k inserts or deletes. Time O(k·min(m, n)), space
+ *       O(n), and it stops early when a whole band row exceeds k.</li>
+ * </ul>
  */
 public final class EditDistance {
     private EditDistance() {}
@@ -25,7 +30,11 @@ public final class EditDistance {
         for (int i = 1; i <= left.length(); i++) {
             for (int j = 1; j <= right.length(); j++) {
                 int cost = left.charAt(i - 1) == right.charAt(j - 1) ? 0 : 1;
-                dp[i][j] = Math.min(Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1), dp[i - 1][j - 1] + cost);
+                int best = Math.min(Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1), dp[i - 1][j - 1] + cost);
+                if (swapped(left, right, i, j)) {
+                    best = Math.min(best, dp[i - 2][j - 2] + 1);
+                }
+                dp[i][j] = best;
             }
         }
         return dp;
@@ -39,42 +48,63 @@ public final class EditDistance {
 
     /** Distance capped at {@code limit + 1}: any value above the limit is reported as {@code limit + 1}. */
     public static int distance(String left, String right, int limit) {
-        if (left == null || right == null) {
-            return limit + 1;
+        int over = limit + 1;
+        if (left == null || right == null || limit < 0) {
+            return over;
         }
         if (left.equals(right)) {
             return 0;
         }
-        if (Math.abs(left.length() - right.length()) > limit) {
-            return limit + 1;
+        int m = left.length();
+        int n = right.length();
+        if (Math.abs(m - n) > limit) {
+            return over;
         }
-        int rows = left.length();
-        int cols = right.length();
-        int[] previous = new int[cols + 1];
-        int[] current = new int[cols + 1];
-        for (int j = 0; j <= cols; j++) {
-            previous[j] = j;
+        int[] beforePrevious = new int[n + 1];
+        int[] previous = new int[n + 1];
+        int[] current = new int[n + 1];
+        for (int j = 0; j <= n; j++) {
+            previous[j] = j <= limit ? j : over;
         }
-        for (int i = 1; i <= rows; i++) {
-            current[0] = i;
-            int rowMin = current[0];
-            for (int j = 1; j <= cols; j++) {
+        for (int i = 1; i <= m; i++) {
+            int from = Math.max(1, i - limit);
+            int to = Math.min(n, i + limit);
+            current[0] = i <= limit ? i : over;
+            if (from > 1) {
+                current[from - 1] = over;
+            }
+            int rowMin = from == 1 ? current[0] : over;
+            for (int j = from; j <= to; j++) {
                 int cost = left.charAt(i - 1) == right.charAt(j - 1) ? 0 : 1;
-                int insert = current[j - 1] + 1;
-                int delete = previous[j] + 1;
-                int replace = previous[j - 1] + cost;
-                current[j] = Math.min(insert, Math.min(delete, replace));
-                if (current[j] < rowMin) {
-                    rowMin = current[j];
+                int best = previous[j - 1] + cost;
+                best = Math.min(best, current[j - 1] + 1);
+                if (j <= i - 1 + limit) {
+                    best = Math.min(best, previous[j] + 1);
                 }
+                if (swapped(left, right, i, j)) {
+                    best = Math.min(best, beforePrevious[j - 2] + 1);
+                }
+                current[j] = Math.min(best, over);
+                rowMin = Math.min(rowMin, current[j]);
+            }
+            if (to < n) {
+                current[to + 1] = over;
             }
             if (rowMin > limit) {
-                return limit + 1;
+                return over;
             }
-            int[] swap = previous;
+            int[] recycled = beforePrevious;
+            beforePrevious = previous;
             previous = current;
-            current = swap;
+            current = recycled;
         }
-        return previous[cols] > limit ? limit + 1 : previous[cols];
+        return Math.min(previous[n], over);
+    }
+
+    /** True when the last two letters of each prefix are the same pair in swapped order. */
+    static boolean swapped(String left, String right, int i, int j) {
+        return i > 1 && j > 1
+                && left.charAt(i - 1) == right.charAt(j - 2)
+                && left.charAt(i - 2) == right.charAt(j - 1);
     }
 }

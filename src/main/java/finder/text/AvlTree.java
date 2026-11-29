@@ -8,9 +8,11 @@ import java.util.List;
  * Rotations keep the height O(log n) however the words arrive (the catalog is close to sorted,
  * which would turn a plain binary search tree into a linked list), so "is this query word in the
  * vocabulary?" is a logarithmic lookup and an in-order walk yields the words alphabetically.
+ * Spelling candidates come from the trie ({@link Trie#withinDistance}), not from walking this tree.
  */
 public final class AvlTree {
     private Node root;
+    private int size;
 
     public void insert(String key) {
         if (key == null || key.isEmpty()) {
@@ -38,8 +40,9 @@ public final class AvlTree {
         return height(root);
     }
 
+    /** Number of distinct words, kept as a counter so this is O(1). */
     public int size() {
-        return size(root);
+        return size;
     }
 
     public List<String> wordsWithPrefix(String prefix) {
@@ -94,6 +97,7 @@ public final class AvlTree {
 
     private Node insert(Node node, String key) {
         if (node == null) {
+            size++;
             return new Node(key);
         }
         int cmp = key.compareTo(node.key);
@@ -155,13 +159,6 @@ public final class AvlTree {
 
     private int height(Node node) {
         return node == null ? 0 : node.height;
-    }
-
-    private int size(Node node) {
-        if (node == null) {
-            return 0;
-        }
-        return 1 + size(node.left) + size(node.right);
     }
 
     private void collectPrefix(Node node, String prefix, List<String> out) {

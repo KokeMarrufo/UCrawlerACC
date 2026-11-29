@@ -23,7 +23,9 @@ class TextStructuresTest {
     void tokensFoldAccentsAndDropShortWords() {
         assertEquals(List.of("montreal", "ecole", "polytechnique"), Tokens.words("Montréal: École Polytechnique, a"));
         assertEquals(List.of("data", "science"), Tokens.queryTerms("the Data and science of"));
-        assertEquals(List.of("the", "of"), Tokens.queryTerms("the of the"));
+        assertTrue(Tokens.queryTerms("the of the").isEmpty(), "a query of only stopwords has no terms");
+        assertTrue(Tokens.isGenericNameWord("master"));
+        assertFalse(Tokens.isGenericNameWord("nursing"));
         assertTrue(Tokens.isStopword("and"));
         assertTrue(Tokens.words(null).isEmpty());
     }
@@ -97,7 +99,10 @@ class TextStructuresTest {
             "flaw, lawn, 2",
             "'', abc, 3",
             "same, same, 0",
-            "engineering, enginering, 1"})
+            "engineering, enginering, 1",
+            "psychology, pyschology, 1",
+            "ab, ba, 1",
+            "ca, abc, 3"})
     void editDistanceMatchesKnownValues(String a, String b, int expected) {
         assertEquals(expected, EditDistance.distance(a, b));
         assertEquals(expected, EditDistance.table(a, b)[a.length()][b.length()]);
@@ -119,6 +124,87 @@ class TextStructuresTest {
                 assertTrue(banded > 2, a + " / " + b);
             }
         }
+    }
+
+    @Test
+    void theBandOnlyFillsCellsNearTheDiagonalYetAgreesWithTheFullTable() {
+        Random random = new Random(11);
+        for (int i = 0; i < 2000; i++) {
+            String a = randomWord(random);
+            String b = randomWord(random);
+            int exact = EditDistance.table(a, b)[a.length()][b.length()];
+            for (int limit = 0; limit <= 3; limit++) {
+                int banded = EditDistance.distance(a, b, limit);
+                assertEquals(Math.min(exact, limit + 1), banded, a + " / " + b + " limit " + limit);
+            }
+        }
+        assertEquals(3, EditDistance.distance("ab", "abcdefgh", 2), "a length gap over the limit is limit + 1");
+    }
+
+    @Test
+    void anAdjacentSwapIsOneEdit() {
+        assertEquals(1, EditDistance.distance("pyschology", "psychology", 1));
+        assertEquals(1, EditDistance.distance("recieve", "receive"));
+        assertEquals(2, EditDistance.distance("abcd", "badc"), "two separate swaps");
+    }
+
+    @Test
+    void trieSearchFindsExactlyWhatAFullScanFinds() {
+        Random random = new Random(5);
+        Vocabulary vocabulary = new Vocabulary();
+        for (int i = 0; i < 1500; i++) {
+            vocabulary.add(randomWord(random));
+        }
+        SpellChecker checker = new SpellChecker(vocabulary);
+        for (int i = 0; i < 300; i++) {
+            String query = randomWord(random);
+            for (int k = 1; k <= 2; k++) {
+                assertEquals(checker.suggestByScanning(query, k, Integer.MAX_VALUE),
+                        checker.suggest(query, k, Integer.MAX_VALUE), query + " k=" + k);
+            }
+        }
+    }
+
+    @Test
+    void trieWithinDistanceReportsDistanceAndCount() {
+        Trie trie = new Trie();
+        trie.insert("science", 5);
+        trie.insert("since", 2);
+        trie.insert("scene", 1);
+        trie.insert("chemistry", 9);
+        List<Trie.Match> matches = trie.withinDistance("scince", 1);
+        assertEquals(Set.of("science", "since"), matches.stream().map(Trie.Match::word).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(matches.stream().allMatch(m -> m.distance() == 1));
+        assertTrue(trie.withinDistance("", 1).isEmpty() || trie.withinDistance("", 1).stream().allMatch(m -> m.word().length() <= 1));
+    }
+
+    @Test
+    void fuzzyCompletionFindsWordsWhosePrefixIsOneEditAway() {
+        Trie trie = new Trie();
+        trie.insert("learning", 9);
+        trie.insert("learn", 3);
+        trie.insert("lean", 2);
+        trie.insert("leadership", 7);
+        List<Trie.Match> found = trie.fuzzyCompletions("lern", 1, 3);
+        assertEquals("learning", found.get(0).word());
+        assertEquals(1, found.get(0).distance());
+        assertFalse(found.stream().anyMatch(m -> m.word().equals("leadership")), "\"lead\" is two edits from \"lern\"");
+        assertEquals(3, found.size());
+        assertTrue(trie.fuzzyCompletions("zzzz", 1, 3).isEmpty());
+    }
+
+    @Test
+    void rareCorpusWordsNextToAMuchMoreCommonWordAreTreatedAsTypos() {
+        SpellChecker checker = new SpellChecker(vocabulary("business ".repeat(25) + "busiess computer ".repeat(1)
+                + "computer ".repeat(40) + "compter compter "
+                + "psychology ".repeat(30) + "been ".repeat(100) + "bern " + "cell ".repeat(30) + "celt celt celt"));
+        assertEquals("business", checker.likelyIntended("busiess").word());
+        assertEquals("computer", checker.likelyIntended("compter").word());
+        assertEquals("psychology", checker.fix("pyschology").word(), "unknown word: ordinary suggestion");
+        assertNull(checker.likelyIntended("bern"), "never corrected into a stopword");
+        assertNull(checker.likelyIntended("celt"), "three sightings is no longer rare");
+        assertNull(checker.likelyIntended("business"));
+        assertEquals("business computer", checker.correct(List.of("busiess", "computer")).query());
     }
 
     private static String randomWord(Random random) {

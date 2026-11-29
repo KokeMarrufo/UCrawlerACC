@@ -111,6 +111,136 @@ public final class Trie {
         }
     }
 
+    /**
+     * Every word within {@code maxDistance} edits of {@code word} (insert, delete, substitute, swap
+     * of adjacent letters; see {@link EditDistance}). The walk carries one dynamic-programming row per
+     * trie node: a child's row is computed from its parent's row in O(m) for a word of length m, and
+     * a subtree is skipped as soon as the smallest value in a row exceeds the limit, because every
+     * longer path only adds edits. Words that share a prefix share the rows of that prefix, so the
+     * cost is O(m · visited nodes) instead of O(m · n) for every one of the V vocabulary words.
+     */
+    public List<Match> withinDistance(String word, int maxDistance) {
+        List<Match> out = new ArrayList<>();
+        if (word == null || word.isEmpty() || !lettersOnly(word) || maxDistance < 0) {
+            return out;
+        }
+        int[] first = new int[word.length() + 1];
+        for (int j = 0; j < first.length; j++) {
+            first[j] = j;
+        }
+        StringBuilder path = new StringBuilder();
+        for (int slot = 0; slot < ALPHABET; slot++) {
+            Node child = root.children[slot];
+            if (child != null) {
+                path.append((char) ('a' + slot));
+                walk(child, (char) ('a' + slot), (char) 0, null, first, word, maxDistance, path, out, null);
+                path.setLength(0);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Completions of every prefix within {@code maxDistance} edits of the typed prefix ("lern" →
+     * "lear…" → learning, learn), the {@code k} most frequent first. When a trie node's path
+     * matches the typed prefix, its whole subtree is gathered and the walk does not go below it.
+     */
+    public List<Match> fuzzyCompletions(String prefix, int maxDistance, int k) {
+        List<Match> out = new ArrayList<>();
+        if (prefix == null || prefix.isEmpty() || !lettersOnly(prefix) || maxDistance < 0 || k <= 0) {
+            return out;
+        }
+        int[] first = new int[prefix.length() + 1];
+        for (int j = 0; j < first.length; j++) {
+            first[j] = j;
+        }
+        Comparator<Match> better = Comparator.comparingInt(Match::count)
+                .thenComparing(Comparator.comparingInt(Match::distance).reversed())
+                .thenComparing(Comparator.comparing(Match::word).reversed());
+        BinaryHeap<Match> kept = new BinaryHeap<>(better.reversed());
+        StringBuilder path = new StringBuilder();
+        for (int slot = 0; slot < ALPHABET; slot++) {
+            Node child = root.children[slot];
+            if (child != null) {
+                path.append((char) ('a' + slot));
+                walk(child, (char) ('a' + slot), (char) 0, null, first, prefix, maxDistance, path, null,
+                        new Gather(kept, k, better));
+                path.setLength(0);
+            }
+        }
+        while (!kept.isEmpty()) {
+            out.add(kept.pop());
+        }
+        java.util.Collections.reverse(out);
+        return out;
+    }
+
+    private record Gather(BinaryHeap<Match> kept, int k, Comparator<Match> better) {
+        void offer(Match candidate) {
+            if (kept.size() < k) {
+                kept.push(candidate);
+            } else if (better.compare(candidate, kept.peek()) > 0) {
+                kept.pop();
+                kept.push(candidate);
+            }
+        }
+    }
+
+    /**
+     * One step of the row walk. {@code previous} is the row of the parent path, {@code beforePrevious}
+     * the grandparent's (needed for adjacent swaps). In word mode ({@code gather == null}) a node whose
+     * last cell is within the limit is a match; in prefix mode its whole subtree is offered instead.
+     */
+    private void walk(Node node, char letter, char previousLetter, int[] beforePrevious, int[] previous,
+                      String target, int limit, StringBuilder path, List<Match> words, Gather gather) {
+        int n = target.length();
+        int[] row = new int[n + 1];
+        row[0] = previous[0] + 1;
+        int min = row[0];
+        for (int j = 1; j <= n; j++) {
+            int cost = target.charAt(j - 1) == letter ? 0 : 1;
+            int best = Math.min(Math.min(row[j - 1] + 1, previous[j] + 1), previous[j - 1] + cost);
+            if (beforePrevious != null && j > 1
+                    && target.charAt(j - 2) == letter && target.charAt(j - 1) == previousLetter) {
+                best = Math.min(best, beforePrevious[j - 2] + 1);
+            }
+            row[j] = best;
+            min = Math.min(min, best);
+        }
+        if (gather != null && row[n] <= limit) {
+            offerSubtree(node, path, row[n], gather);
+            return;
+        }
+        if (gather == null && row[n] <= limit && node.count > 0) {
+            words.add(new Match(path.toString(), row[n], node.count));
+        }
+        if (min > limit) {
+            return;
+        }
+        for (int slot = 0; slot < ALPHABET; slot++) {
+            Node child = node.children[slot];
+            if (child != null) {
+                path.append((char) ('a' + slot));
+                walk(child, (char) ('a' + slot), letter, previous, row, target, limit, path, words, gather);
+                path.setLength(path.length() - 1);
+            }
+        }
+    }
+
+    private void offerSubtree(Node node, StringBuilder path, int distance, Gather gather) {
+        if (node.count > 0) {
+            gather.offer(new Match(path.toString(), distance, node.count));
+        }
+        for (int slot = 0; slot < ALPHABET; slot++) {
+            Node child = node.children[slot];
+            if (child != null) {
+                path.append((char) ('a' + slot));
+                offerSubtree(child, path, distance, gather);
+                path.setLength(path.length() - 1);
+            }
+        }
+    }
+
     private void collect(Node node, StringBuilder path, List<String> out, int limit) {
         if (out.size() >= limit) {
             return;
@@ -150,6 +280,9 @@ public final class Trie {
     }
 
     public record Completion(String word, int count) {}
+
+    /** A word found by edit distance: its distance from the target and its corpus count. */
+    public record Match(String word, int distance, int count) {}
 
     private static final class Node {
         private final Node[] children = new Node[ALPHABET];
