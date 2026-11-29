@@ -486,9 +486,8 @@ public final class PortalServer {
                 corpus.universityName(program.getUniversityId()), corpus.facts(id), search.topWords(id, 12),
                 existing, form, errors == null ? Map.of() : errors, termCounts, q,
                 FieldValidator.upcomingTerms(today, 6), today);
-        String flash = errors != null && errors.containsKey("form") ? errors.get("form") : null;
         Web.html(c.ex, errors == null || errors.isEmpty() ? 200 : 422,
-                Views.program(c.page(program.getName(), "search", flash, "warn"), model));
+                Views.program(c.page(program.getName(), "search"), model));
     }
 
     private void apply(Ctx c) throws IOException {

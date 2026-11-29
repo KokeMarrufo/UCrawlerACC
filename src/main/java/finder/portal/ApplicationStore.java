@@ -42,6 +42,9 @@ public final class ApplicationStore {
     public static final String WITHDRAWN = "withdrawn";
     public static final List<String> STATUSES = List.of(SUBMITTED, UNDER_REVIEW, ACCEPTED, REJECTED, WITHDRAWN);
 
+    /** Error key for a problem with the whole application rather than one field. */
+    public static final String FORM_ERROR = "form";
+
     private static final Comparator<Application> NEWEST_FIRST =
             Comparator.comparing(Application::createdAt).reversed();
     private static final Map<String, Set<String>> ADVISOR_MOVES = Map.of(
@@ -95,16 +98,18 @@ public final class ApplicationStore {
     public synchronized Outcome submit(String username, String programId, String universityId, String programName,
                                        Map<String, String> form) throws IOException {
         if (username == null || username.isBlank() || programId == null || programId.isBlank()) {
-            return Outcome.failed(Map.of("form", "Choose a program before applying."));
+            return Outcome.failed(Map.of(FORM_ERROR, "Choose a program before applying."));
+        }
+        // The duplicate check comes first: the program page hides the form once an application exists,
+        // so field errors on a second submission would have nowhere to appear.
+        Application existing = active(username, programId);
+        if (existing != null) {
+            return Outcome.failed(Map.of(FORM_ERROR, "You already applied to this program (" + existing.id() + ", "
+                    + existing.status() + "). Withdraw it first if you want to apply again."));
         }
         Map<String, String> errors = FieldValidator.validateApplication(form, LocalDate.now(clock));
         if (!errors.isEmpty()) {
             return Outcome.failed(errors);
-        }
-        Application existing = active(username, programId);
-        if (existing != null) {
-            return Outcome.failed(Map.of("form", "You already applied to this program (" + existing.id() + ", "
-                    + existing.status() + "). Withdraw it first if you want to apply again."));
         }
         String now = now();
         Application application = new Application(

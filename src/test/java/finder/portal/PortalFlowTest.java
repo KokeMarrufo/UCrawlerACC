@@ -210,6 +210,14 @@ class PortalFlowTest {
         HttpResponse<String> duplicate = ana.post("/apply", applicationForm(programId));
         assertEquals(422, duplicate.statusCode());
         assertTrue(duplicate.body().contains("You already applied to this program"));
+        assertTrue(duplicate.body().contains("<p class=\"form-error\" role=\"alert\">You already applied"),
+                "the message sits in the application panel, not only in the banner");
+        Map<String, String> staleTab = applicationForm(programId);
+        staleTab.put("gpa", "9");
+        HttpResponse<String> staleDuplicate = ana.post("/apply", staleTab);
+        assertEquals(422, staleDuplicate.statusCode());
+        assertTrue(staleDuplicate.body().contains("You already applied to this program"),
+                "a second submission with a bad field still explains why it was refused");
         assertEquals(1, server.applications().all().size());
 
         HttpResponse<String> fit = ana.get("/match?run=1&interests=computer+science&maxTuition=30000&residency=domestic");

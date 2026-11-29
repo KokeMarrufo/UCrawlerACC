@@ -587,7 +587,12 @@ final class Views {
         }
         ApplicationStore.Application existing = m.existing();
         if (existing != null) {
-            out.append("<h2>Your application</h2><p><span class=\"pill s-").append(escape(existing.status().replace(' ', '-')))
+            out.append("<h2>Your application</h2>");
+            if (m.errors().containsKey(ApplicationStore.FORM_ERROR)) {
+                out.append("<p class=\"form-error\" role=\"alert\">").append(escape(m.errors().get(ApplicationStore.FORM_ERROR)))
+                        .append("</p>");
+            }
+            out.append("<p><span class=\"pill s-").append(escape(existing.status().replace(' ', '-')))
                     .append("\">").append(escape(existing.status())).append("</span> <code>").append(escape(existing.id()))
                     .append("</code></p>").append(timeline(existing.status()))
                     .append("<p class=\"muted small\">Submitted ").append(escape(existing.createdAt().replace('T', ' ')))
@@ -599,8 +604,8 @@ final class Views {
         Map<String, String> e = m.errors();
         out.append("<h2>Apply to this program</h2><p class=\"muted small\">We check each field as you fill it in, ")
                 .append("so you can fix mistakes before you submit.</p>");
-        if (e.containsKey("form")) {
-            out.append("<p class=\"form-error\" role=\"alert\">").append(escape(e.get("form"))).append("</p>");
+        if (e.containsKey(ApplicationStore.FORM_ERROR)) {
+            out.append("<p class=\"form-error\" role=\"alert\">").append(escape(e.get(ApplicationStore.FORM_ERROR))).append("</p>");
         } else if (!e.isEmpty()) {
             out.append("<p class=\"form-error\" role=\"alert\">Please fix the highlighted fields.</p>");
         }
