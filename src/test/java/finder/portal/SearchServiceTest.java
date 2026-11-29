@@ -145,6 +145,11 @@ class SearchServiceTest {
         assertEquals(List.of("UW0000000002", "UW0000000001"), ids(result));
         assertNotNull(result.hits().get(0).value());
         assertNull(run("computer").hits().get(0).value());
+
+        SearchService.Result phrase = search.search(new SearchService.Request("computer science", "", null,
+                SearchService.Sort.VALUE, false, 1, false));
+        assertEquals(List.of("UW0000000001", "UW0000000002"), ids(phrase).subList(0, 2),
+                "the program using the phrase outranks a cheaper one that only mentions both words");
     }
 
     @Test

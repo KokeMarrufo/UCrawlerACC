@@ -242,11 +242,12 @@ details[open] summary { margin-bottom: .5rem; }
 .yourwords { margin-bottom: .7rem; padding: .6rem .8rem; background: #fffcea; border-radius: 10px; font-size: .9rem; }
 .how { display: inline-block; margin-left: .35rem; font-size: .7rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line);
   border-radius: 99px; padding: .05rem .5rem; vertical-align: middle; cursor: help; text-transform: none; letter-spacing: 0; }
-.why { margin-top: .5rem; font-size: .8rem; color: var(--ink-2); }
-.why summary { cursor: pointer; color: var(--muted); width: max-content; }
-.why summary:hover { color: var(--brand); }
-.why ul { margin: .35rem 0 .3rem; padding-left: 1.1rem; }
-.why p { margin: 0; }
+.rankwhy { margin-top: .5rem; font-size: .8rem; color: var(--ink-2); }
+.rankwhy summary { cursor: pointer; color: var(--muted); width: max-content; }
+.rankwhy summary:hover { color: var(--brand); }
+.rankwhy ul { margin: .35rem 0 .3rem; padding-left: 1.1rem; }
+.rankwhy li { margin: .1rem 0; }
+.rankwhy p { margin: 0; }
 .recentrow { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-top: .6rem; }
 .recentrow .muted { color: #c7cbea; }
 .chip.small { padding: .12rem .55rem; font-size: .78rem; }

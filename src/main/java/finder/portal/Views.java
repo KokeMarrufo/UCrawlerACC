@@ -334,7 +334,7 @@ final class Views {
                     .append(")</span>");
         }
         out.append(" · ").append(m.sort() == SearchService.Sort.VALUE
-                ? "best value first: tuition, minimum time and offer rate"
+                ? "closest matches first, then best value: tuition, minimum time and offer rate"
                 : "most relevant first")
                 .append(" · ").append(String.format(Locale.US, "%.1f ms", r.micros() / 1000.0)).append("</p>");
         out.append("<ol class=\"results\">");
@@ -445,7 +445,7 @@ final class Views {
     private static String whyThisRank(SearchService.Hit hit) {
         int words = hit.termCounts().size();
         long matched = hit.termCounts().values().stream().filter(n -> n > 0).count();
-        StringBuilder out = new StringBuilder("<details class=\"why\"><summary>Why this rank?</summary><ul>");
+        StringBuilder out = new StringBuilder("<details class=\"rankwhy\"><summary>Why this rank?</summary><ul>");
         out.append("<li>Mentions ").append(matched == words ? (words == 1 ? "your word" : "all " + words + " of your words")
                 : matched + " of your " + words + " words").append("</li>");
         if (hit.nameTerms() > 0) {
@@ -458,7 +458,11 @@ final class Views {
         }
         out.append("<li>").append(hit.score()).append(" mentions in total</li>");
         if (hit.value() != null && Double.isFinite(hit.value().score())) {
-            out.append("<li>Sorted by value: cost, minimum time and offer rate compared with the other matches</li>");
+            out.append("<li>Value score ").append(String.format(java.util.Locale.ROOT, "%.2f", hit.value().score()))
+                    .append(": cost, minimum time and offer rate compared with the other matches</li></ul>")
+                    .append("<p class=\"muted small\">Programs that mention every word come first, then those that use ")
+                    .append("your words as a phrase; within each group the best value comes first.</p></details>");
+            return out.toString();
         }
         return out.append("</ul><p class=\"muted small\">Programs that mention every word come first, then programs with ")
                 .append("those words in their name, then exact phrases, then the most mentions.</p></details>").toString();

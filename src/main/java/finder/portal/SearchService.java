@@ -302,8 +302,13 @@ public final class SearchService {
             for (WeightModel.ScoredProgram scored : WeightModel.score(programs, weights)) {
                 values.put(scored.program().getId(), scored);
             }
-            ranked = MergeSort.sort(ranked, Comparator.comparingDouble(
-                    (KeywordRanker.Hit hit) -> values.get(hit.docId()).score()).reversed());
+            boolean multiWord = phrase.size() > 1;
+            ranked = MergeSort.sort(ranked, Comparator
+                    .comparingInt(KeywordRanker.Hit::matchedTerms).reversed()
+                    .thenComparing(Comparator.comparingInt(
+                            (KeywordRanker.Hit hit) -> multiWord && hit.phraseHits() > 0 ? 1 : 0).reversed())
+                    .thenComparing(Comparator.comparingDouble(
+                            (KeywordRanker.Hit hit) -> values.get(hit.docId()).score()).reversed()));
         } else {
             ranked = current.ranker().topBySignals(filtered, current.corpus().namesById(), page * PAGE_SIZE);
         }
