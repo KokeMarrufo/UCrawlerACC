@@ -1,4 +1,4 @@
-package finder.crawl;
+package finder.sources.ubc;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;

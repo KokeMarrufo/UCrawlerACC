@@ -1,0 +1,88 @@
+package finder.crawl;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Counts and failures from one crawl run. Thread-confined while running; read-only after {@link #finish}. */
+public final class CrawlReport {
+    private final String label;
+    private final Instant started = Instant.now();
+    private Instant finished;
+    private int fetched;
+    private int retries;
+    private int seen;
+    private int programs;
+    private int pagesSaved;
+    private final List<Failure> failures = new ArrayList<>();
+    private final List<String> notes = new ArrayList<>();
+
+    public CrawlReport(String label) {
+        this.label = label == null ? "" : label;
+    }
+
+    public void fetched(int attempts) {
+        fetched++;
+        retries += Math.max(0, attempts - 1);
+    }
+
+    public void failure(String url, String reason) {
+        failures.add(new Failure(url == null ? "" : url, reason == null ? "failed" : reason));
+    }
+
+    public void note(String note) {
+        if (note != null && !note.isBlank()) {
+            notes.add(note);
+        }
+    }
+
+    public void programs(int count) {
+        programs = count;
+    }
+
+    public void pageSaved() {
+        pagesSaved++;
+    }
+
+    void finish(int seenUrls) {
+        seen = seenUrls;
+        finished = Instant.now();
+    }
+
+    public void finish() {
+        if (finished == null) {
+            finished = Instant.now();
+        }
+    }
+
+    /** Folds a sub-crawl (for example the page refresh after discovery) into this report. */
+    public void absorb(CrawlReport other) {
+        fetched += other.fetched;
+        retries += other.retries;
+        seen += other.seen;
+        failures.addAll(other.failures);
+        notes.addAll(other.notes);
+    }
+
+    public String label() { return label; }
+    public int fetched() { return fetched; }
+    public int retries() { return retries; }
+    public int seen() { return seen; }
+    public int programs() { return programs; }
+    public int pagesSaved() { return pagesSaved; }
+    public List<Failure> failures() { return List.copyOf(failures); }
+    public List<String> notes() { return List.copyOf(notes); }
+    public Instant started() { return started; }
+
+    public Duration elapsed() {
+        return Duration.between(started, finished == null ? Instant.now() : finished);
+    }
+
+    public String summary() {
+        return String.format("%s: %d page(s) fetched, %d saved, %d program(s), %d failure(s), %d retry(ies), %.1fs",
+                label, fetched, pagesSaved, programs, failures.size(), retries, elapsed().toMillis() / 1000.0);
+    }
+
+    public record Failure(String url, String reason) {}
+}

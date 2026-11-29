@@ -1,21 +1,38 @@
-package finder.crawl;
+package finder.sources.ubc;
 
+import finder.crawl.CrawlReport;
+import finder.crawl.Program;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Dimension;
 import org.openqa.selenium.NoSuchSessionException;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
+import org.openqa.selenium.WindowType;
 import org.openqa.selenium.chrome.ChromeDriver;
+import org.openqa.selenium.chrome.ChromeOptions;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
-import java.io.IOException;
-import java.util.List;
-import java.util.ArrayList;
-import org.openqa.selenium.WindowType;
+
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
 
-
-public class Main {
+/**
+ * The UBC listing is filtered with "Chosen" dropdown widgets and AJAX, so this crawler drives a
+ * real Chrome through Selenium: keyword search, faculty and degree filters, pagination, and one
+ * detail page per program in a second tab.
+ *
+ * <p>Error handling: each faculty/degree filter runs in its own try block, so one failed filter
+ * does not end the crawl; each detail page is retried; the browser is always quit in a
+ * {@code finally}; and the caller ({@link UbcSource}) only replaces the CSV when at least one
+ * program was collected.
+ */
+public class UbcSeleniumCrawler {
 
     // Keyword typed into the "Search Programs" text box
     static final String SEARCH_KEYWORD = "computer science";
@@ -31,97 +48,105 @@ public class Main {
 
     static final String LISTING_URL = "https://www.grad.ubc.ca/prospective-students/graduate-degree-programs";
 
-    public static final String CSV_PATH = "data/ubc_programs.csv";
+    static final int DETAIL_ATTEMPTS = 2;
 
-    public static void main(String[] args) throws InterruptedException, IOException {
+    private UbcSeleniumCrawler() {}
 
-        String driverPath = DriverConfig.resolve();
-        if (driverPath == null) {
-            System.out.println("ChromeDriver path is not set.");
-            System.out.println("Set -Dwebdriver.chrome.driver=/path/to/chromedriver, or the CHROMEDRIVER or CHROME_DRIVER_PATH environment variable.");
-            System.out.println("The portal does not need a browser. It loads " + CSV_PATH + ".");
-            return;
-        }
+    /**
+     * Runs the full Selenium crawl. Never throws for a single bad page or filter; those are
+     * recorded in {@code report}. Returns whatever was collected, possibly an empty list.
+     */
+    public static List<Program> crawl(String driverPath, boolean headless, Path pagesDir,
+                                      CrawlReport report, Consumer<String> log) {
         System.setProperty("webdriver.chrome.driver", driverPath);
-
-        // Opens a new chrome window that selenium controls
-        WebDriver driver = new ChromeDriver();
-        // Wide window so the desktop table layout is shown, not the mobile one
-        //UBC has a responsive design so if the page is shown at the regular size chromedriver uses to open pages
-        //it might trigger the responsive card view
-        driver.manage().window().setSize(new Dimension(1920, 1080));
-        // Maximum wait time of 10 seconds, it waits for things to appear and gives up after 10 seconds
-        WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(10));
-
-        driver.get(LISTING_URL); //opens the UBC program list page
         List<Program> programs = new ArrayList<>(); //an empty list that collects every program from all faculties
-
-        // ---- Interaction phase: use the search text box and its button ----
-        PageInteractions.keywordSearch(driver, wait, SEARCH_KEYWORD);
-
-        // ---- Listing phase: filter by each faculty and degree level, then read every page of results ----
-        for (String faculty : FACULTIES) {
-            for (String level : DEGREE_LEVELS) {
-                // The filter refreshes the table with AJAX and leaves the dropdowns unusable,
-                // so we need to start from a fresh copy of the listing page for each faculty
-                driver.get(LISTING_URL);
-                //We pass the current faculty and also filter by the degree level each iteration
-                //if we want to crawl more faculties we just need to add them to the FACULTIES array
-                PageInteractions.applyFilters(driver, wait, faculty, level);
-                //I get the current size of the programs before crawling the list
-                // so that I can print how many programs on the currently crawled faculty there are
-                int before = programs.size();
-                crawlListing(driver, wait, programs);// function that reads the results table and keeps clicking next until the last page
-                System.out.println(faculty + " / " + level + ": " + (programs.size() - before) + " programs"); //show how many programs of the current faculty (console)
+        WebDriver driver = null;
+        try {
+            ChromeOptions options = new ChromeOptions();
+            if (headless) {
+                options.addArguments("--headless=new");
             }
-        }
-        // Prints the number of programs collected, just on the console
-        System.out.println("Total programs collected: " + programs.size());
+            // Opens a new chrome window that selenium controls
+            driver = new ChromeDriver(options);
+            // Wide window so the desktop table layout is shown, not the mobile one
+            //UBC has a responsive design so if the page is shown at the regular size chromedriver uses to open pages
+            //it might trigger the responsive card view
+            driver.manage().window().setSize(new Dimension(1920, 1080));
+            // Maximum wait time of 10 seconds, it waits for things to appear and gives up after 10 seconds
+            WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(10));
 
-        // ---- Detail phase: visit each program page in a separate tab ----
-        String listingTab = driver.getWindowHandle();//saves the ID of the current tab so I can switch back to it at the end
-        // Open a new tab and switch focus to it, this is to navigate to each program's details without losing UBC's main page
-        // from the previous step
-        driver.switchTo().newWindow(WindowType.TAB);
+            driver.get(LISTING_URL); //opens the UBC program list page
 
-        int max = programs.size(); // every program that we filtered on the previous step
-        //looping each program
-        for (int i = 0; i < max; i++) {
-            Program p = programs.get(i); //get the index i item from the program list
-            if (p.getUrl().isEmpty()) continue; //if the program doesn't have a detail's url we skip it
-
+            // ---- Interaction phase: use the search text box and its button ----
             try {
-                DetailScraper.scrape(driver, wait, p); // Call the detail scraper method
-                System.out.println("Detail " + (i + 1) + "/" + max + ": " + p.getName());
+                PageInteractions.keywordSearch(driver, wait, SEARCH_KEYWORD);
+            } catch (WebDriverException e) {
+                // The keyword search is only a demonstration of the form; the filters below still work
+                report.failure(LISTING_URL, "keyword search failed: " + firstLine(e));
+            }
+
+            // ---- Listing phase: filter by each faculty and degree level, then read every page of results ----
+            Set<String> seenUrls = new HashSet<>();
+            for (String faculty : FACULTIES) {
+                for (String level : DEGREE_LEVELS) {
+                    try {
+                        // The filter refreshes the table with AJAX and leaves the dropdowns unusable,
+                        // so we need to start from a fresh copy of the listing page for each faculty
+                        driver.get(LISTING_URL);
+                        PageInteractions.applyFilters(driver, wait, faculty, level);
+                        int before = programs.size();
+                        crawlListing(driver, wait, programs, seenUrls); // reads the results table and keeps clicking next
+                        log.accept(faculty + " / " + level + ": " + (programs.size() - before) + " programs");
+                    } catch (NoSuchSessionException e) {
+                        throw e;
+                    } catch (WebDriverException e) {
+                        // One filter failing (a renamed option, a slow page) should not lose the others
+                        report.failure(LISTING_URL, faculty + " / " + level + " failed: " + firstLine(e));
+                    }
+                }
+            }
+            log.accept("Total programs collected: " + programs.size());
+
+            // ---- Detail phase: visit each program page in a separate tab ----
+            driver.switchTo().newWindow(WindowType.TAB);
+            for (int i = 0; i < programs.size(); i++) {
+                Program p = programs.get(i);
+                if (p.getUrl().isEmpty()) continue; //if the program doesn't have a detail's url we skip it
+                boolean done = false;
+                for (int attempt = 1; attempt <= DETAIL_ATTEMPTS && !done; attempt++) {
+                    try {
+                        DetailScraper.scrape(driver, wait, p, pagesDir);
+                        report.pageSaved();
+                        log.accept("Detail " + (i + 1) + "/" + programs.size() + ": " + p.getName());
+                        done = true;
+                    } catch (NoSuchSessionException e) {
+                        throw e;
+                    } catch (WebDriverException e) {
+                        if (attempt == DETAIL_ATTEMPTS) {
+                            report.failure(p.getUrl(), "detail page failed: " + firstLine(e));
+                        }
+                    }
+                }
                 Thread.sleep(1000); // short pause between requests to avoid going too heavy on UBC's server
-            } catch (NoSuchSessionException e) {
-                // The browser is gone, stop here but still save what we have
-                System.out.println("Browser session ended, stopping detail phase");
-                break;
-            } catch (Exception e) {
-                // if one program page fails, print it and move on to the next one instead of stopping
-                System.out.println("Failed on " + p.getUrl() + ": " + e.getMessage());
+            }
+        } catch (NoSuchSessionException e) {
+            // The browser is gone, stop here but still return what we have
+            report.failure(LISTING_URL, "browser session ended; keeping " + programs.size() + " program(s)");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            report.note("Interrupted; keeping " + programs.size() + " program(s).");
+        } catch (WebDriverException e) {
+            report.failure(LISTING_URL, "could not start or drive Chrome: " + firstLine(e));
+        } finally {
+            if (driver != null) {
+                try {
+                    driver.quit();
+                } catch (WebDriverException ignored) {
+                    // the browser already closed on its own
+                }
             }
         }
-
-        // Close the detail tab, switch back to the listing tab, then close the browser
-        // (ignore errors if the browser already closed on its own)
-        try {
-            driver.close();
-            driver.switchTo().window(listingTab);
-            System.out.println("Back on the listing tab: " + driver.getTitle());
-        } catch (Exception e) {
-            // the tabs are already gone
-        }
-        try {
-            driver.quit();
-        } catch (Exception e) {
-            // nothing to clean up
-        }
-
-        // ---- Save phase: write everything to a CSV file ----
-        // A live crawl overwrites the seeded catalog. Page HTML and text are already in data/pages/.
-        CsvWriter.save(programs, CSV_PATH);
+        return programs;
     }
 
     /**
@@ -130,13 +155,13 @@ public class Main {
      * wait: will allow us to wait for something to happen or 10 seconds before giving up
      * programs: the list where each program found gets added
      */
-    public static void crawlListing(WebDriver driver, WebDriverWait wait, List<Program> programs) {
+    public static void crawlListing(WebDriver driver, WebDriverWait wait, List<Program> programs, Set<String> seenUrls) {
         while (true) {
             // find the table element
             WebElement table = driver.findElement(By.cssSelector("table"));
 
             // method to read every row of the current table of the page being shown
-            readPage(driver, programs);
+            readPage(driver, programs, seenUrls);
 
             // It checks if there is still a next button on the page
             //So if nextLinks is empty it means the findElements couldn't find the button so it must be the last page
@@ -150,7 +175,6 @@ public class Main {
             //I wait until the previous table is gone from the page, so we know the click worked and the page is loading
             wait.until(ExpectedConditions.stalenessOf(table));
             //I  wait until the contents specifically the body of the new table is visible before proceeding
-            // also limited to 10 seconds.
             wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("table tbody tr")));
         }
     }
@@ -160,7 +184,7 @@ public class Main {
      * one Program object per row to the list. It only reads text and links,
      * it never leaves the page, so the pagination loop keeps working.
      */
-    public static void readPage(WebDriver driver, List<Program> programs) {
+    public static void readPage(WebDriver driver, List<Program> programs, Set<String> seenUrls) {
         //First we find our table element
         WebElement table = driver.findElement(By.cssSelector("table"));
         //Then we create a list of rows contained on the table
@@ -189,10 +213,19 @@ public class Main {
             //if not we pass the href value, which is the one that contains the URL
             String url = links.isEmpty() ? "" : links.get(0).getAttribute("href");
 
-            //Now we just add a new Program with the values we previously found on each row
-            programs.add(new Program(specialization, name, faculty, url));
+            // A program listed under two filters is kept once
+            if (url != null && !url.isEmpty() && !seenUrls.add(url)) {
+                continue;
+            }
+            Program program = new Program(specialization, name, faculty, url);
+            program.setUniversityId("ubc");
+            programs.add(program);
         }
+    }
 
-        System.out.println("Read " + rows.size() + " rows from this page");
+    private static String firstLine(Exception e) {
+        String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        int newline = message.indexOf('\n');
+        return newline > 0 ? message.substring(0, newline) : message;
     }
 }

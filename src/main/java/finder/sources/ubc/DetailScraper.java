@@ -1,4 +1,8 @@
-package finder.crawl;
+package finder.sources.ubc;
+
+import finder.crawl.Columns;
+import finder.crawl.PageStore;
+import finder.crawl.Program;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.SearchContext;
@@ -7,7 +11,7 @@ import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 import java.io.IOException;
-import java.util.Arrays;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -21,27 +25,11 @@ import java.util.regex.Pattern;
  */
 public class DetailScraper {
 
-    // CSV columns filled by this class, in output order.
-    public static final List<String> COLUMNS = Arrays.asList(
-            // Quick Facts box
-            "Academic Unit", "Mode of Delivery", "Program Components", "Program ID",
-            "Tuition Domestic (First Year)", "Tuition International (First Year)", "Median Funding",
-            // Stats bar under the overview
-            "Minimum Funding per Year", "Enrolled Students", "Graduation Rate", "Avg Years to Completion",
-            // Meet Deadlines (first intake listed)
-            "Intake", "Application Open Date",
-            "Canadian Application Deadline", "Canadian Transcript Deadline", "Canadian Referee Deadline",
-            "International Application Deadline", "International Transcript Deadline", "International Referee Deadline",
-            // Tuition table
-            "Application Fee Domestic", "Application Fee International", "Installments per Year",
-            "Tuition per Year Domestic", "Tuition per Year International",
-            "Tuition per Credit Domestic", "Tuition per Credit International", "Student Fees (Yearly)",
-            // Enrolment table (most recent year)
-            "Enrolment Year", "Applications", "Offers", "New Registrations", "Total Enrolment",
-            // Completion Rates and Times
-            "Min Time to Completion", "Max Time to Completion");
+    // CSV columns filled by this class, in output order. The names live in the shared schema
+    // so the offline loader does not need Selenium on the classpath.
+    public static final List<String> COLUMNS = Columns.DETAIL;
 
-    public static void scrape(WebDriver driver, WebDriverWait wait, Program program) {
+    public static void scrape(WebDriver driver, WebDriverWait wait, Program program, Path pagesDir) {
         driver.get(program.getUrl());
 
         // Wait until the main title is visible, so we know the page loaded
@@ -56,7 +44,13 @@ public class DetailScraper {
         String about = readAbout(driver);
         try {
             String source = driver.getPageSource();
-            PageStore.saveProgram(program, source == null ? "" : source, about);
+            String html = source == null ? "" : source;
+            if (about.isEmpty()) {
+                System.out.println("No overview block on " + program.getUrl());
+            }
+            String id = program.getId().isBlank() ? new UbcSource().generatedId(program.getUrl()) : program.getId();
+            program.setDetail(Columns.PROGRAM_ID, id);
+            PageStore.save(pagesDir, "ubc", id, program.getUrl(), html);
         } catch (IOException e) {
             System.out.println("Could not save page text for " + program.getUrl() + ": " + e.getMessage());
         }
