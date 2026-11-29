@@ -121,6 +121,18 @@ class IndexTest {
     }
 
     @Test
+    void topicsSkipWebAddressesAndPluralCourseCodes() {
+        String page = "Urban design studio. See https://www.grad.ubc.ca/urban-design and www.sala.ubc.ca/urban for urban "
+                + "design. Visit https://sala.ubc.ca again: https://sala.ubc.ca/apply. FCEs are listed; FCEs vary; FCEs. "
+                + "Design reviews.";
+        List<String> words = FrequencyCount.topWords(page, 10).stream().map(FrequencyCount.WordCount::word).toList();
+        assertEquals(List.of("design", "urban"), words.subList(0, 2), words.toString());
+        for (String noise : List.of("https", "http", "www", "sala", "fces")) {
+            assertFalse(words.contains(noise), noise + " in " + words);
+        }
+    }
+
+    @Test
     void searchFrequencyCountsWordsTracksRecentAndPersists(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("search-frequency.tsv");
         SearchFrequency frequency = new SearchFrequency(file);

@@ -40,6 +40,12 @@ public final class FrequencyCount {
     /** "2.0 FCEs", "0.5 FCE": an upper-case unit right after an amount. */
     private static final Pattern UNIT_CODE = Pattern.compile("\\b\\d+(?:\\.\\d+)?\\s?([A-Z]{2,4})(s?)\\b");
 
+    /** "FCEs", "TAs": an upper-case code with a plural s, with or without an amount before it. */
+    private static final Pattern PLURAL_CODE = Pattern.compile("\\b([A-Z]{2,5})s\\b");
+    /** Web addresses written out in the page text; their pieces (https, www, com) are not topics. */
+    private static final Pattern WEB_ADDRESS = Pattern.compile("(?i)\\b(?:https?://|www\\.)\\S+");
+    static final Set<String> URL_PIECES = Set.of("http", "https", "www", "html", "htm", "php", "aspx");
+
     private final InvertedIndex index;
 
     public FrequencyCount(InvertedIndex index) {
@@ -78,8 +84,9 @@ public final class FrequencyCount {
      */
     public static List<WordCount> topWords(String text, int k) {
         Map<String, Integer> counts = new HashMap<>();
-        for (String word : Tokens.words(text)) {
-            if (word.length() > 2 && !Tokens.isStopword(word) && !PAGE_STOPWORDS.contains(word)) {
+        String prose = text == null ? "" : WEB_ADDRESS.matcher(text).replaceAll(" ");
+        for (String word : Tokens.words(prose)) {
+            if (word.length() > 2 && !Tokens.isStopword(word) && !PAGE_STOPWORDS.contains(word) && !URL_PIECES.contains(word)) {
                 counts.merge(word, 1, Integer::sum);
             }
         }
@@ -105,6 +112,10 @@ public final class FrequencyCount {
         Matcher matcher = COURSE_CODE.matcher(text);
         while (matcher.find()) {
             codes.merge(Tokens.fold(matcher.group(1)), 1, Integer::sum);
+        }
+        Matcher plural = PLURAL_CODE.matcher(text);
+        while (plural.find()) {
+            codes.merge(Tokens.fold(plural.group(1)) + "s", 1, Integer::sum);
         }
         Matcher unit = UNIT_CODE.matcher(text);
         while (unit.find()) {
