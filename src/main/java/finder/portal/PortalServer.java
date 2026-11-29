@@ -81,6 +81,7 @@ public final class PortalServer {
         SearchFrequency frequency = new SearchFrequency(config.dataDir().resolve("search-frequency.tsv"));
         frequency.load();
         this.search = new SearchService(corpus, frequency);
+        search.pruneSearchFrequency();
         this.auth = new AuthStore(config.dataDir().resolve("users.tsv"), config.hashIterations());
         auth.load();
         auth.ensureSeed(config.demoPassword(), config.adminPassword());

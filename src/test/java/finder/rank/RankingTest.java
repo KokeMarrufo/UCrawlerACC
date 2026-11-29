@@ -53,15 +53,29 @@ class RankingTest {
     }
 
     @Test
-    void keywordRankingPrefersPagesWithEveryWordThenNameThenPhrase() {
+    void keywordRankingPrefersEveryWordThenThePhraseThenNameWords() {
         Map<String, KeywordRanker.Signals> signals = Map.of(
                 "repeats", new KeywordRanker.Signals(60, 1, 0, 0),
                 "both", new KeywordRanker.Signals(9, 2, 0, 0),
                 "named", new KeywordRanker.Signals(5, 2, 2, 0),
-                "phrase", new KeywordRanker.Signals(4, 2, 0, 3));
+                "phrase", new KeywordRanker.Signals(4, 2, 0, 3),
+                "namedPhrase", new KeywordRanker.Signals(3, 2, 1, 1));
         List<KeywordRanker.Hit> hits = new KeywordRanker().topBySignals(signals,
-                Map.of("repeats", "R", "both", "B", "named", "N", "phrase", "P"), 10);
-        assertEquals(List.of("named", "phrase", "both", "repeats"), hits.stream().map(KeywordRanker.Hit::docId).toList());
+                Map.of("repeats", "R", "both", "B", "named", "N", "phrase", "P", "namedPhrase", "NP"), 10);
+        assertEquals(List.of("namedPhrase", "phrase", "named", "both", "repeats"),
+                hits.stream().map(KeywordRanker.Hit::docId).toList());
+    }
+
+    @Test
+    void topByTakesAnyOrderAndPopsOnlyThePage() {
+        Map<String, KeywordRanker.Signals> signals = new java.util.HashMap<>();
+        for (int i = 1; i <= 50; i++) {
+            signals.put("p" + i, new KeywordRanker.Signals(i, 1, 0, 0));
+        }
+        List<KeywordRanker.Hit> fewest = new KeywordRanker().topBy(signals, Map.of(), 3,
+                Comparator.comparingInt(KeywordRanker.Hit::score).reversed());
+        assertEquals(List.of("p1", "p2", "p3"), fewest.stream().map(KeywordRanker.Hit::docId).toList());
+        assertEquals(50, new KeywordRanker().hits(signals, Map.of()).size());
     }
 
     @Test

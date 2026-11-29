@@ -47,7 +47,7 @@ class SearchServiceTest {
         assertEquals(List.of("UW0000000001", "UW0000000002", "MG0000000001"), ids(result));
         SearchService.Hit cs = result.hits().get(0);
         assertEquals(Map.of("computer", 2, "science", 2), cs.termCounts());
-        assertEquals(2, cs.nameTerms());
+        assertEquals(1, cs.nameTerms(), "\"science\" is in most degree names, so only \"computer\" counts");
         assertEquals(2, cs.phraseHits());
         assertEquals("computer science", cs.phrase());
         assertTrue(cs.snippet().stream().anyMatch(part -> part.hit()));
@@ -80,12 +80,19 @@ class SearchServiceTest {
     }
 
     @Test
-    void didYouMeanIsOfferedWhenSomeWordsAreUnknown() {
+    void aMisspelledWordIsCorrectedEvenWhenTheOtherWordsMatch() {
         SearchService.Result result = run("computr science");
-        assertFalse(result.autoCorrected());
+        assertTrue(result.autoCorrected(), "same behaviour as a query that is entirely misspelled");
         assertEquals("computer science", result.correction().query());
-        assertEquals(List.of("computr"), result.missingTerms());
-        assertEquals(3, result.total());
+        assertEquals(List.of("computer", "science"), result.terms());
+        assertTrue(result.missingTerms().isEmpty());
+        assertEquals("UW0000000001", ids(result).get(0));
+
+        SearchService.Result original = search.search(new SearchService.Request("computr science", "", null,
+                SearchService.Sort.RELEVANCE, false, 1, true));
+        assertFalse(original.autoCorrected());
+        assertEquals(List.of("computr"), original.missingTerms());
+        assertEquals(3, original.total());
     }
 
     @Test
@@ -136,6 +143,29 @@ class SearchServiceTest {
         assertEquals(List.of("science"), search.recent("bob"));
         assertEquals("science", search.trending(1).get(0).word());
         assertEquals(3, search.searchFrequency().count("science"));
+    }
+
+    @Test
+    void trendingLearnsOnlyCorrectedIndexedWords() throws Exception {
+        search.search(new SearchService.Request("glaciolgy", "", "ana", SearchService.Sort.RELEVANCE, false, 1, false));
+        search.search(new SearchService.Request("xyzzyq", "", "ana", SearchService.Sort.RELEVANCE, false, 1, false));
+        search.search(new SearchService.Request("<script>alert(1)</script> science", "", "ana",
+                SearchService.Sort.RELEVANCE, false, 1, false));
+        search.search(new SearchService.Request("the science of data", "", "ana", SearchService.Sort.RELEVANCE, false, 1, false));
+        SearchFrequency frequency = search.searchFrequency();
+        assertEquals(1, frequency.count("glaciology"));
+        assertEquals(0, frequency.count("glaciolgy"));
+        assertEquals(0, frequency.count("xyzzyq"));
+        assertEquals(0, frequency.count("script"));
+        assertEquals(0, frequency.count("the"));
+        assertEquals(1, frequency.count("science"));
+        assertEquals(List.of("the science of data", "glaciology"), search.recent("ana"));
+
+        frequency.record("bob", "<b>enginering</b>", List.of("enginering", "lerning", "science"));
+        assertEquals(2, search.pruneSearchFrequency());
+        assertEquals(0, frequency.count("enginering"));
+        assertEquals(2, frequency.count("science"));
+        assertTrue(search.recent("bob").isEmpty());
     }
 
     @Test

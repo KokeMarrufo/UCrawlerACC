@@ -293,10 +293,10 @@ final class Views {
             return layout(page, out.toString());
         }
         if (r.autoCorrected() && r.correction() != null) {
-            out.append("<div class=\"didyoumean\">No program mentions <s>").append(escape(m.q()))
-                    .append("</s>. Showing results for <strong>").append(escape(r.correction().query()))
-                    .append("</strong>. <a href=\"").append(escape(base + "&exact=1")).append("\">Search for ")
-                    .append(escape(m.q())).append(" anyway</a></div>");
+            out.append("<div class=\"didyoumean\">Showing results for <strong>")
+                    .append(escape(r.correction().query())).append("</strong> · <a href=\"")
+                    .append(escape(base + "&exact=1")).append("\">search <s>").append(escape(m.q()))
+                    .append("</s> instead</a></div>");
         } else if (r.correction() != null) {
             out.append("<div class=\"didyoumean\">Did you mean <a href=\"/app?q=")
                     .append(escape(encode(r.correction().query()))).append("\"><strong>")

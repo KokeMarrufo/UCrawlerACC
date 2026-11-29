@@ -2,6 +2,7 @@ package finder.portal;
 
 import finder.crawl.AtomicFiles;
 import finder.crawl.CsvRows;
+import finder.rank.MergeSort;
 import finder.regex.FieldValidator;
 
 import java.io.IOException;
@@ -41,6 +42,8 @@ public final class ApplicationStore {
     public static final String WITHDRAWN = "withdrawn";
     public static final List<String> STATUSES = List.of(SUBMITTED, UNDER_REVIEW, ACCEPTED, REJECTED, WITHDRAWN);
 
+    private static final Comparator<Application> NEWEST_FIRST =
+            Comparator.comparing(Application::createdAt).reversed();
     private static final Map<String, Set<String>> ADVISOR_MOVES = Map.of(
             SUBMITTED, Set.of(UNDER_REVIEW, ACCEPTED, REJECTED),
             UNDER_REVIEW, Set.of(ACCEPTED, REJECTED));
@@ -188,15 +191,12 @@ public final class ApplicationStore {
                 mine.add(application);
             }
         }
-        mine.sort(Comparator.comparing(Application::createdAt).reversed());
-        return mine;
+        return MergeSort.sort(mine, NEWEST_FIRST);
     }
 
     /** Every application, newest first. */
     public synchronized List<Application> all() {
-        List<Application> copy = new ArrayList<>(applications);
-        copy.sort(Comparator.comparing(Application::createdAt).reversed());
-        return copy;
+        return MergeSort.sort(applications, NEWEST_FIRST);
     }
 
     public synchronized Map<String, Integer> countsByStatus() {

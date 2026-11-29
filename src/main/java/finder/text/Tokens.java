@@ -44,20 +44,38 @@ public final class Tokens {
         return out;
     }
 
-    /** Query words minus stopwords; falls back to every word when the query is only stopwords. */
+    /**
+     * Words in nearly every program name ("Master of Science in …"). A query word that is one of
+     * these says nothing about which program the user wants, so it does not count as a name match.
+     */
+    public static final Set<String> GENERIC_NAME_WORDS = Set.of(
+            "master", "masters", "doctor", "doctoral", "doctorate", "philosophy", "phd", "science", "sciences",
+            "arts", "art", "msc", "ma", "mba", "meng", "masc", "med", "mfa", "llm", "degree", "program",
+            "programs", "graduate", "certificate", "diploma", "applied", "studies", "specialization",
+            "thesis", "course", "based", "option", "professional", "advanced");
+
+    /**
+     * The distinct words of a query that carry meaning: stopwords removed. A query of only stopwords
+     * ("the of and") gives an empty list, which the search reports instead of matching every page.
+     * Phrase matching uses {@link #words} on the original text, so "master of education" still
+     * needs "of" in the middle.
+     */
     public static List<String> queryTerms(String query) {
-        List<String> all = words(query);
         List<String> kept = new ArrayList<>();
-        for (String word : all) {
+        for (String word : words(query)) {
             if (!STOPWORDS.contains(word) && !kept.contains(word)) {
                 kept.add(word);
             }
         }
-        return kept.isEmpty() ? all.stream().distinct().toList() : kept;
+        return kept;
     }
 
     public static boolean isStopword(String word) {
         return word != null && STOPWORDS.contains(word);
+    }
+
+    public static boolean isGenericNameWord(String word) {
+        return word != null && GENERIC_NAME_WORDS.contains(word);
     }
 
     /** Lowercase with accents removed: "Montréal" → "montreal". */

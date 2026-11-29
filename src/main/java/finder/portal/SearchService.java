@@ -51,6 +51,7 @@ public final class SearchService {
     public static final int MAX_QUERY_LENGTH = 200;
     private static final int MAX_FIX_SUGGESTIONS = 4;
     private static final int PHRASE_POOL = 30;
+    private static final int FUZZY_MIN_PREFIX = 4;
 
     private final AtomicReference<Engine> engine = new AtomicReference<>();
     private final SearchFrequency searchFrequency;
@@ -104,24 +105,43 @@ public final class SearchService {
         String previous = fixedWords.isEmpty() ? null : fixedWords.get(fixedWords.size() - 1);
         int wanted = headFix != null ? Math.min(limit, MAX_FIX_SUGGESTIONS) : limit;
         int pool = previous == null ? wanted : Math.max(wanted, PHRASE_POOL);
+        boolean headChanged = headFix != null;
+
         for (Trie.Completion completion : current.completion().completeWithCounts(last, pool)) {
-            int together = previous == null ? 0
-                    : current.corpus().index().phraseTotal(List.of(previous, completion.word()));
-            out.add(new Completion(completion.word(), completion.count(), together,
-                    fixedHead + completion.word(), headFix != null));
+            out.add(completion(current, previous, fixedHead, completion.word(), completion.count(), headChanged));
+        }
+        boolean exactFollows = out.stream().anyMatch(c -> c.together() > 0);
+        if (last.length() >= FUZZY_MIN_PREFIX && (out.isEmpty() || (previous != null && !exactFollows))) {
+            List<Completion> fuzzy = new ArrayList<>();
+            for (Trie.Match match : current.corpus().vocabulary().trie().fuzzyCompletions(last, 1, pool)) {
+                fuzzy.add(completion(current, previous, fixedHead, match.word(), match.count(),
+                        headChanged || match.distance() > 0));
+            }
+            if (out.isEmpty() || fuzzy.stream().anyMatch(c -> c.together() > 0)) {
+                out = fuzzy;
+            }
+        }
+        if (out.isEmpty() && last.length() >= 3) {
+            for (SpellChecker.Suggestion suggestion : current.spell().suggest(last, SpellChecker.MAX_DISTANCE, pool)) {
+                out.add(completion(current, previous, fixedHead, suggestion.word(), suggestion.frequency(), true));
+            }
         }
         if (previous != null) {
+            if (out.stream().anyMatch(c -> c.together() > 0)) {
+                out = new ArrayList<>(out.stream().filter(c -> c.together() > 0).toList());
+            }
             out = new ArrayList<>(MergeSort.sort(out, Comparator.comparingInt(Completion::together).reversed()));
         }
         if (out.size() > wanted) {
             out = new ArrayList<>(out.subList(0, wanted));
         }
-        if (out.isEmpty() && last.length() >= 3) {
-            for (SpellChecker.Suggestion suggestion : current.spell().suggest(last, SpellChecker.MAX_DISTANCE, 3)) {
-                out.add(new Completion(suggestion.word(), suggestion.frequency(), 0, fixedHead + suggestion.word(), true));
-            }
-        }
         return out;
+    }
+
+    private static Completion completion(Engine current, String previous, String head, String word, int count,
+                                         boolean fix) {
+        int together = previous == null ? 0 : current.corpus().index().phraseTotal(List.of(previous, word));
+        return new Completion(word, count, together, head + word, fix);
     }
 
     /**
@@ -222,21 +242,18 @@ public final class SearchService {
         }
         List<String> terms = Tokens.queryTerms(query);
         if (terms.isEmpty()) {
-            return Result.error(query, "Use letters: each search word needs at least two.");
+            return Result.error(query, Tokens.words(query).isEmpty()
+                    ? "Use letters: each search word needs at least two."
+                    : "Words like \u201cthe\u201d and \u201cof\u201d are in every page. Add a subject, for example data science.");
         }
         if (!request.universityId().isEmpty() && current.corpus().university(request.universityId()) == null) {
             return Result.error(query, "Unknown university filter.");
-        }
-        try {
-            searchFrequency.record(request.username(), query, terms);
-        } catch (IOException ex) {
-            System.err.println("Could not save search frequency: " + ex.getMessage());
         }
 
         SpellChecker.Correction correction = request.exact() ? null : current.spell().correct(terms);
         Map<String, Integer> all = current.corpus().index().keywordScores(terms);
         boolean autoCorrected = false;
-        if (all.isEmpty() && correction != null) {
+        if (correction != null) {
             List<String> corrected = Tokens.queryTerms(correction.query());
             Map<String, Integer> retry = current.corpus().index().keywordScores(corrected);
             if (!retry.isEmpty()) {
@@ -245,6 +262,7 @@ public final class SearchService {
                 autoCorrected = true;
             }
         }
+        recordSearch(current, request.username(), autoCorrected ? correction.query() : query, terms, !all.isEmpty());
         List<String> missing = current.corpus().index().missing(terms);
 
         Map<String, List<SpellChecker.Suggestion>> alternatives = new LinkedHashMap<>();
@@ -275,7 +293,7 @@ public final class SearchService {
                 List<String> nameWords = Tokens.words(program.getName());
                 int inName = 0;
                 for (String term : terms) {
-                    if (nameWords.contains(term)) {
+                    if (!Tokens.isGenericNameWord(term) && nameWords.contains(term)) {
                         inName++;
                     }
                 }
@@ -293,22 +311,20 @@ public final class SearchService {
         List<KeywordRanker.Hit> ranked;
         Map<String, WeightModel.ScoredProgram> values = new HashMap<>();
         if (request.sort() == Sort.VALUE && total > 0) {
-            ranked = current.ranker().topBySignals(filtered, current.corpus().namesById(), Integer.MAX_VALUE);
             List<Program> programs = new ArrayList<>();
-            for (KeywordRanker.Hit hit : ranked) {
-                programs.add(current.corpus().programById(hit.docId()));
+            for (String id : filtered.keySet()) {
+                programs.add(current.corpus().programById(id));
             }
             WeightModel.Weights weights = new WeightModel.Weights(1, 1, 1, request.international());
             for (WeightModel.ScoredProgram scored : WeightModel.score(programs, weights)) {
                 values.put(scored.program().getId(), scored);
             }
             boolean multiWord = phrase.size() > 1;
-            ranked = MergeSort.sort(ranked, Comparator
-                    .comparingInt(KeywordRanker.Hit::matchedTerms).reversed()
-                    .thenComparing(Comparator.comparingInt(
-                            (KeywordRanker.Hit hit) -> multiWord && hit.phraseHits() > 0 ? 1 : 0).reversed())
-                    .thenComparing(Comparator.comparingDouble(
-                            (KeywordRanker.Hit hit) -> values.get(hit.docId()).score()).reversed()));
+            Comparator<KeywordRanker.Hit> byValue = Comparator.comparingInt(KeywordRanker.Hit::matchedTerms)
+                    .thenComparingInt(hit -> multiWord && hit.phraseHits() > 0 ? 1 : 0)
+                    .thenComparingDouble(hit -> valueScore(values.get(hit.docId())))
+                    .thenComparing(KeywordRanker.ORDER);
+            ranked = current.ranker().topBy(filtered, current.corpus().namesById(), page * PAGE_SIZE, byValue);
         } else {
             ranked = current.ranker().topBySignals(filtered, current.corpus().namesById(), page * PAGE_SIZE);
         }
@@ -330,6 +346,52 @@ public final class SearchService {
         long micros = (System.nanoTime() - started) / 1_000;
         return new Result(query, "", terms, missing, correction, autoCorrected, alternatives, hits, total, page,
                 total == 0 ? 0 : pages, facets, micros);
+    }
+
+    private static double valueScore(WeightModel.ScoredProgram scored) {
+        return scored == null || !Double.isFinite(scored.score()) ? -1 : scored.score();
+    }
+
+    /**
+     * Trending and recent searches only learn from clean input: the corrected words, and only words
+     * that are in the index, are not stopwords and are not likely typos. Markup-like input is dropped.
+     */
+    private void recordSearch(Engine current, String username, String effectiveQuery, List<String> terms,
+                              boolean found) {
+        if (!found || effectiveQuery.indexOf('<') >= 0 || effectiveQuery.indexOf('>') >= 0) {
+            return;
+        }
+        List<String> clean = new ArrayList<>();
+        for (String term : terms) {
+            if (isTrendable(current, term)) {
+                clean.add(term);
+            }
+        }
+        if (clean.isEmpty()) {
+            return;
+        }
+        try {
+            searchFrequency.record(username, effectiveQuery, clean);
+        } catch (IOException ex) {
+            System.err.println("Could not save search frequency: " + ex.getMessage());
+        }
+    }
+
+    private static boolean isTrendable(Engine current, String term) {
+        return !Tokens.isStopword(term)
+                && current.corpus().index().totalFrequency(term) > 0
+                && current.spell().likelyIntended(term) == null;
+    }
+
+    /** Drops saved trending words that the current corpus would no longer record. */
+    public int pruneSearchFrequency() {
+        Engine current = engine.get();
+        try {
+            return searchFrequency.prune(word -> !isTrendable(current, word));
+        } catch (IOException ex) {
+            System.err.println("Could not clean search frequency: " + ex.getMessage());
+            return 0;
+        }
     }
 
     /** Everything derived from one corpus. Built once, then only read. */

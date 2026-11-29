@@ -2,6 +2,7 @@ package finder.index;
 
 import finder.crawl.AtomicFiles;
 import finder.rank.BinaryHeap;
+import finder.rank.MergeSort;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +17,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Search frequency: which words have been searched and how many times.
@@ -84,8 +86,9 @@ public final class SearchFrequency {
     }
 
     /**
-     * Records one search: every word's count goes up by one and, when a user is given, the raw
-     * query moves to the front of that user's recent list.
+     * Records one search: every word's count goes up by one and, when a user is given, the query
+     * moves to the front of that user's recent list. Callers pass the words worth counting (the
+     * portal passes corrected, indexed, non-stopword words only).
      */
     public synchronized void record(String user, String query, List<String> words) throws IOException {
         boolean changed = false;
@@ -131,8 +134,32 @@ public final class SearchFrequency {
     public synchronized List<Entry> ranking() {
         List<Entry> entries = new ArrayList<>();
         counts.forEach((word, count) -> entries.add(new Entry(word, count)));
-        entries.sort(Comparator.comparingInt(Entry::count).reversed().thenComparing(Entry::word));
-        return entries;
+        return MergeSort.sort(entries, Comparator.comparingInt(Entry::count).reversed().thenComparing(Entry::word));
+    }
+
+    /**
+     * Removes saved words the caller no longer wants to count (typos, stopwords, words that left the
+     * corpus) and recent queries that look like markup. Returns how many words were removed.
+     */
+    public synchronized int prune(Predicate<String> dropWord) throws IOException {
+        int removed = 0;
+        for (Iterator<String> it = counts.keySet().iterator(); it.hasNext(); ) {
+            if (dropWord.test(it.next())) {
+                it.remove();
+                removed++;
+            }
+        }
+        boolean historyChanged = false;
+        for (Deque<String> queries : recent.values()) {
+            historyChanged |= queries.removeIf(query -> query.indexOf('<') >= 0 || query.indexOf('>') >= 0);
+        }
+        if (removed > 0) {
+            save();
+        }
+        if (historyChanged) {
+            saveHistory();
+        }
+        return removed;
     }
 
     /** The k most searched words, popped from a heap built over the counts. */

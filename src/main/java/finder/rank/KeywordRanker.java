@@ -9,18 +9,21 @@ import java.util.Map;
 /**
  * Page ranking by keyword occurrence.
  *
- * <p>A page ranks higher when it contains more of the distinct query words, then when more of them
- * are in the program's name, then when the words appear together as a phrase more often, then when
- * the words occur more often in total. Counting
+ * <p>A page ranks higher when it contains more of the distinct query words; then when it uses the
+ * query as an exact phrase at all; then when more query words are in the program's name (generic
+ * degree words such as "master" or "science" are not counted, see {@code Tokens.GENERIC_NAME_WORDS});
+ * then when the phrase occurs more often; then when the words occur more often in total. Counting
  * distinct words first stops a page that repeats one word ("science" ×60) from beating a page that
- * mentions every word the user typed.
+ * mentions every word the user typed, and putting the phrase before name words keeps "MSc Computing
+ * Science" below a page that says "data science" when the user searched "data science".
  *
  * <p>The ordering structure is the self-implemented {@link BinaryHeap}, not a library sort: the
  * heap is built bottom-up over every matching page in O(n) and only the k results shown are popped,
  * O(k log n). Remaining ties fall back to the program name, so the order is deterministic.
  */
 public final class KeywordRanker {
-    static final Comparator<Hit> ORDER = Comparator.comparingInt(Hit::matchedTerms)
+    public static final Comparator<Hit> ORDER = Comparator.comparingInt(Hit::matchedTerms)
+            .thenComparingInt((Hit hit) -> hit.phraseHits() > 0 ? 1 : 0)
             .thenComparingInt(Hit::nameTerms)
             .thenComparingInt(Hit::phraseHits)
             .thenComparingInt(Hit::score)
@@ -46,6 +49,19 @@ public final class KeywordRanker {
 
     /** The k best hits using all signals, best first. */
     public List<Hit> topBySignals(Map<String, Signals> signals, Map<String, String> idToName, int k) {
+        return topBy(signals, idToName, k, ORDER);
+    }
+
+    /**
+     * The k best hits under any order (a positive compare means "ranks higher"): the heap is built
+     * over all n hits in O(n) and only k are popped, O(n + k log n).
+     */
+    public List<Hit> topBy(Map<String, Signals> signals, Map<String, String> idToName, int k, Comparator<Hit> order) {
+        return BinaryHeap.of(hits(signals, idToName), order).popTop(k);
+    }
+
+    /** One unranked hit per page with at least one occurrence. */
+    public List<Hit> hits(Map<String, Signals> signals, Map<String, String> idToName) {
         List<Hit> hits = new ArrayList<>();
         if (signals != null) {
             for (Map.Entry<String, Signals> entry : signals.entrySet()) {
@@ -57,7 +73,7 @@ public final class KeywordRanker {
                 hits.add(new Hit(entry.getKey(), name, s.occurrences(), s.matchedTerms(), s.nameTerms(), s.phraseHits()));
             }
         }
-        return BinaryHeap.of(hits, ORDER).popTop(k);
+        return hits;
     }
 
     public record Hit(String docId, String name, int score, int matchedTerms, int nameTerms, int phraseHits) {}
