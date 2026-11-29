@@ -80,7 +80,7 @@
 
 *In "Why this program?", type `I want to deepen my knowlege of applied reserch.`*
 
-"The statement is spell-checked as you type with the same vocabulary, trie and edit distance as the search box. *knowlege* and *reserch* are underlined and the fix is one click. Names, capitalised words mid-sentence and endings like *worked* are left alone, and a word is only suggested if it occurs at least five times in the pages, so a typo on a university page is never offered as a fix."
+"The statement is spell-checked as you type with the same vocabulary, trie and edit distance as the search box. *knowlege* and *reserch* are underlined and the fix is one click. Names, capitalised words mid-sentence and endings like *worked* are left alone, and a fix must occur in the pages at least twice for a one-letter slip in a longer word, five times otherwise, so a one-off typo on a university page is never offered."
 
 *Click the fixes, choose a term, submit.*
 

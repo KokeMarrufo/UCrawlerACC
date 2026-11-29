@@ -105,6 +105,8 @@ class SpellingOnBundledDataTest {
                 "a capital in mid-sentence is a name, even when it looks like a typo");
         assertEquals(List.of("Reserch"), checker.checkText("Thank you. Reserch is next", 5).stream()
                 .map(SpellChecker.Issue::word).toList(), "after a full stop the capital only starts the sentence");
+        assertEquals(List.of("passionate", "passionate"), checker.checkText("I am pasionate and passionat about it.", 5)
+                .stream().map(issue -> issue.suggestions().get(0)).toList(), "one edit away needs only two sightings");
         assertTrue(checker.checkText("", 5).isEmpty());
         assertEquals(1, checker.checkText("knowlege reserch aplication", 1).size(), "the issue limit is respected");
     }

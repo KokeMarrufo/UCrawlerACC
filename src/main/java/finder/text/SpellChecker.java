@@ -32,8 +32,12 @@ public final class SpellChecker {
             .thenComparing(Comparator.comparingInt(Suggestion::frequency).reversed())
             .thenComparing(Suggestion::word);
 
-    /** A suggestion for free text must occur at least this often in the pages. */
+    /** A suggestion for free text two edits away must occur at least this often in the pages. */
     public static final int MIN_TEXT_SUGGESTION_COUNT = 5;
+    /** A suggestion one edit away needs less evidence: "pasionate" → "passionate" (seen twice). */
+    public static final int MIN_TEXT_SUGGESTION_COUNT_ONE_EDIT = 2;
+    /** Short words have many real neighbours ("love"/"live"), so the lower bar is for 6+ letters only. */
+    public static final int MIN_ONE_EDIT_WORD_LENGTH = 6;
     private static final java.util.regex.Pattern SENTENCE_BREAK = java.util.regex.Pattern.compile("[.!?:\\n]");
     private static final java.util.regex.Pattern TEXT_WORD = java.util.regex.Pattern.compile("[A-Za-z][A-Za-z']*");
 
@@ -176,7 +180,7 @@ public final class SpellChecker {
                 continue;
             }
             List<Suggestion> options;
-            if (isInflectionOfKnownWord(word)) {
+            if (isInflectionOfKnownWord(word) || isBaseOfKnownWord(word)) {
                 continue;
             }
             if (known(word)) {
@@ -186,7 +190,9 @@ public final class SpellChecker {
                 options = new ArrayList<>();
                 int allowed = word.length() >= 8 ? MAX_DISTANCE : 1;
                 for (Suggestion option : suggest(word, allowed, 3)) {
-                    if (option.frequency() >= MIN_TEXT_SUGGESTION_COUNT && !Tokens.isStopword(option.word())
+                    int needed = option.distance() <= 1 && word.length() >= MIN_ONE_EDIT_WORD_LENGTH
+                            ? MIN_TEXT_SUGGESTION_COUNT_ONE_EDIT : MIN_TEXT_SUGGESTION_COUNT;
+                    if (option.frequency() >= needed && !Tokens.isStopword(option.word())
                             && option.word().charAt(0) == word.charAt(0)) {
                         options.add(option);
                     }
@@ -215,6 +221,18 @@ public final class SpellChecker {
         }
         return false;
     }
+
+    /** "thank" is fine when the pages only say "thanks": a known word is this word plus an ending. */
+    private boolean isBaseOfKnownWord(String word) {
+        for (String ending : BASE_ENDINGS) {
+            if (known(word + ending)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final String[] BASE_ENDINGS = {"s", "es", "ed", "ing", "d"};
 
     private static boolean hasInnerCapital(String word) {
         for (int i = 1; i < word.length(); i++) {
