@@ -21,16 +21,18 @@ import java.util.Locale;
  *   <li>Redirects are followed here, at most five, and only a 2xx answer is a page, so a
  *       "301 Moved Permanently" body is never saved as program text.</li>
  *   <li>Only HTML is accepted, and bodies are capped, so a PDF or a huge file is skipped.</li>
+ *   <li>Each host's robots.txt is fetched once ({@link RobotsCache}) and the crawlers ask
+ *       {@link #robots} before queueing or fetching a URL.</li>
  * </ul>
  */
 public final class HttpPageFetcher implements PageFetcher {
     /**
-     * Some university sites answer 403 to any agent string that names a crawler, so the default is a
-     * plain desktop browser string; override it with {@code -Dfinder.userAgent=...}. Politeness comes
-     * from the delay between requests and the page limit, not from the agent string.
+     * Names the crawler and where to read about it. The "Mozilla/5.0 (compatible; …)" wrapper is the
+     * usual bot format; the University of Alberta's firewall answers 403 to agent strings without it.
+     * Override with {@code -Dfinder.userAgent=...}.
      */
-    public static final String DEFAULT_USER_AGENT =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
+    public static final String DEFAULT_USER_AGENT = "Mozilla/5.0 (compatible; " + RobotsTxt.PRODUCT_TOKEN
+            + "/1.0; +https://github.com/KokeMarrufo/UCrawlerACC)";
     private static final int MAX_BYTES = 4_000_000;
     private static final int MAX_REDIRECTS = 5;
 
@@ -38,6 +40,7 @@ public final class HttpPageFetcher implements PageFetcher {
     private final Duration requestTimeout;
     private final int maxAttempts;
     private final long backoffMillis;
+    private final RobotsCache robots = new RobotsCache(url -> fetch(url, true));
 
     public HttpPageFetcher() {
         this(Duration.ofSeconds(10), Duration.ofSeconds(25), 3, 800);
@@ -55,6 +58,19 @@ public final class HttpPageFetcher implements PageFetcher {
 
     @Override
     public FetchResult fetch(String url) throws InterruptedException {
+        return fetch(url, false);
+    }
+
+    @Override
+    public RobotsTxt robots(String url) throws InterruptedException {
+        return robots.forUrl(url);
+    }
+
+    public static String userAgent() {
+        return System.getProperty("finder.userAgent", DEFAULT_USER_AGENT);
+    }
+
+    private FetchResult fetch(String url, boolean plainText) throws InterruptedException {
         URI uri;
         try {
             uri = URI.create(url);
@@ -74,8 +90,9 @@ public final class HttpPageFetcher implements PageFetcher {
             try {
                 HttpRequest request = HttpRequest.newBuilder(uri)
                         .timeout(requestTimeout)
-                        .header("User-Agent", System.getProperty("finder.userAgent", DEFAULT_USER_AGENT))
-                        .header("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
+                        .header("User-Agent", userAgent())
+                        .header("Accept", plainText ? "text/plain,*/*;q=0.5"
+                                : "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
                         .header("Accept-Language", "en-CA,en;q=0.9")
                         .GET()
                         .build();
@@ -102,7 +119,7 @@ public final class HttpPageFetcher implements PageFetcher {
                         return FetchResult.failed(url, lastStatus, "HTTP " + lastStatus, attempt);
                     }
                     String type = response.headers().firstValue("Content-Type").orElse("text/html").toLowerCase(Locale.ROOT);
-                    if (!type.contains("html")) {
+                    if (!type.contains("html") && !(plainText && type.startsWith("text/"))) {
                         return FetchResult.failed(url, lastStatus, "not an HTML page (" + type + ")", attempt);
                     }
                     byte[] bytes = body.readNBytes(MAX_BYTES + 1);

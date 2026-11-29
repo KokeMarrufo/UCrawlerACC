@@ -9,6 +9,14 @@ public interface PageFetcher {
     FetchResult fetch(String url) throws InterruptedException;
 
     /**
+     * The robots.txt rules for the URL's host. The default allows everything, which suits fetchers
+     * that never touch the network; {@link HttpPageFetcher} fetches each host's file once.
+     */
+    default RobotsTxt robots(String url) throws InterruptedException {
+        return RobotsTxt.allowAll();
+    }
+
+    /**
      * Outcome of one fetch. A failure is a value, not an exception, so one bad page is
      * recorded in the crawl report and the crawl moves on.
      */

@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CrawlerTest {
 
     /** In-memory site: URL to HTML, anything else fails like a 404. */
-    static final class FakeFetcher implements PageFetcher {
+    static class FakeFetcher implements PageFetcher {
         final Map<String, String> pages = new HashMap<>();
         final List<String> requested = new ArrayList<>();
 

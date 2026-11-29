@@ -15,6 +15,7 @@ public final class CrawlReport {
     private int seen;
     private int programs;
     private int pagesSaved;
+    private int robotsBlocked;
     private final List<Failure> failures = new ArrayList<>();
     private final List<String> notes = new ArrayList<>();
 
@@ -29,6 +30,11 @@ public final class CrawlReport {
 
     public void failure(String url, String reason) {
         failures.add(new Failure(url == null ? "" : url, reason == null ? "failed" : reason));
+    }
+
+    /** A URL left out because the host's robots.txt disallows it. Not a failure. */
+    public void blockedByRobots(String url) {
+        robotsBlocked++;
     }
 
     public void note(String note) {
@@ -61,6 +67,7 @@ public final class CrawlReport {
         fetched += other.fetched;
         retries += other.retries;
         seen += other.seen;
+        robotsBlocked += other.robotsBlocked;
         failures.addAll(other.failures);
         notes.addAll(other.notes);
     }
@@ -71,6 +78,7 @@ public final class CrawlReport {
     public int seen() { return seen; }
     public int programs() { return programs; }
     public int pagesSaved() { return pagesSaved; }
+    public int robotsBlocked() { return robotsBlocked; }
     public List<Failure> failures() { return List.copyOf(failures); }
     public List<String> notes() { return List.copyOf(notes); }
     public Instant started() { return started; }
@@ -80,8 +88,9 @@ public final class CrawlReport {
     }
 
     public String summary() {
-        return String.format("%s: %d page(s) fetched, %d saved, %d program(s), %d failure(s), %d retry(ies), %.1fs",
-                label, fetched, pagesSaved, programs, failures.size(), retries, elapsed().toMillis() / 1000.0);
+        return String.format("%s: %d page(s) fetched, %d saved, %d program(s), %d failure(s), %d retry(ies), %.1fs%s",
+                label, fetched, pagesSaved, programs, failures.size(), retries, elapsed().toMillis() / 1000.0,
+                robotsBlocked == 0 ? "" : ", " + robotsBlocked + " skipped by robots.txt");
     }
 
     public record Failure(String url, String reason) {}

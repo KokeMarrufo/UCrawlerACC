@@ -21,7 +21,8 @@ import java.util.regex.Pattern;
  * {@link HashSet} of normalized URLs, so every page is fetched at most once and pages closer
  * to the seed are fetched first. The crawl stays on the seed hosts, follows only links that
  * match {@link Config#follow()}, stops at {@link Config#maxDepth()} and {@link Config#maxPages()},
- * waits {@link Config#delayMillis()} between requests to be polite, and can be cancelled.
+ * waits {@link Config#delayMillis()} (or the host's longer robots.txt Crawl-delay) between requests,
+ * never queues a URL that the host's robots.txt disallows, and can be cancelled.
  * A page that fails is recorded in the {@link CrawlReport} and the crawl continues.
  */
 public final class WebCrawler {
@@ -46,8 +47,15 @@ public final class WebCrawler {
                 continue;
             }
             hosts.add(host(normalized));
-            if (visited.add(normalized)) {
-                queue.addLast(new Frontier(normalized, 0));
+            try {
+                if (visited.add(normalized) && robotsAllow(normalized, report)) {
+                    queue.addLast(new Frontier(normalized, 0));
+                }
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                report.note("Interrupted.");
+                report.finish(visited.size());
+                return report;
             }
         }
         boolean first = true;
@@ -62,8 +70,9 @@ public final class WebCrawler {
             }
             Frontier next = queue.removeFirst();
             try {
-                if (!first && config.delayMillis() > 0) {
-                    Thread.sleep(config.delayMillis());
+                long delay = Math.max(config.delayMillis(), fetcher.robots(next.url()).crawlDelayMillis());
+                if (!first && delay > 0) {
+                    Thread.sleep(delay);
                 }
                 first = false;
                 PageFetcher.FetchResult result = fetcher.fetch(next.url());
@@ -93,7 +102,7 @@ public final class WebCrawler {
                     if (config.skip() != null && config.skip().matcher(normalized).find()) {
                         continue;
                     }
-                    if (visited.add(normalized)) {
+                    if (visited.add(normalized) && robotsAllow(normalized, report)) {
                         queue.addLast(new Frontier(normalized, next.depth() + 1));
                     }
                 }
@@ -105,6 +114,18 @@ public final class WebCrawler {
         }
         report.finish(visited.size());
         return report;
+    }
+
+    private boolean robotsAllow(String url, CrawlReport report) throws InterruptedException {
+        RobotsTxt robots = fetcher.robots(url);
+        if (robots.allows(url)) {
+            return true;
+        }
+        report.blockedByRobots(url);
+        if (robots.blockedReason() != null && report.robotsBlocked() == 1) {
+            report.note(host(url) + ": " + robots.blockedReason() + ", so nothing there is fetched.");
+        }
+        return false;
     }
 
     /** Lowercases scheme and host, drops fragments and a trailing slash, so one page has one key. */

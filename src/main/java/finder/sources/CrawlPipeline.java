@@ -6,6 +6,7 @@ import finder.crawl.CsvWriter;
 import finder.crawl.PageFetcher;
 import finder.crawl.PageStore;
 import finder.crawl.Program;
+import finder.crawl.RobotsTxt;
 import finder.crawl.WebCrawler;
 
 import java.io.IOException;
@@ -113,8 +114,14 @@ public final class CrawlPipeline {
                 // Unreadable timestamp: fetch again.
             }
             try {
-                if (fetched > 0 && context.delayMillis() > 0) {
-                    Thread.sleep(context.delayMillis());
+                RobotsTxt robots = context.fetcher().robots(program.getUrl());
+                if (!robots.allows(program.getUrl())) {
+                    report.blockedByRobots(program.getUrl());
+                    continue;
+                }
+                long delay = Math.max(context.delayMillis(), robots.crawlDelayMillis());
+                if (fetched > 0 && delay > 0) {
+                    Thread.sleep(delay);
                 }
                 fetched++;
                 PageFetcher.FetchResult result = context.fetcher().fetch(program.getUrl());
