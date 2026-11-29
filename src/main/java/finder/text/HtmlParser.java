@@ -40,6 +40,9 @@ public final class HtmlParser {
             "(?is)</?(p|div|br|li|ul|ol|tr|td|th|h[1-6]|section|article|header|main|aside|table|dd|dt|blockquote)\\b"
                     + ATTRIBUTES + ">");
     private static final Pattern TAG = Pattern.compile("(?s)<[a-zA-Z/!]" + ATTRIBUTES + ">");
+    // Where the page itself says its content starts: <main>, or the target of a "skip to content" link.
+    private static final Pattern MAIN_START = Pattern.compile(
+            "(?is)<(?:main\\b|[a-z][a-z0-9]*\\b[^>]*?\\b(?:id|name)\\s*=\\s*[\"'](?:main-content|maincontent|main)[\"'])");
 
     private HtmlParser() {}
 
@@ -145,6 +148,10 @@ public final class HtmlParser {
         }
         String text = COMMENT.matcher(html).replaceAll(" ");
         text = HEAD.matcher(text).replaceAll(" ");
+        Matcher main = MAIN_START.matcher(text);
+        if (main.find()) {
+            text = text.substring(main.start());
+        }
         text = NON_CONTENT.matcher(text).replaceAll(" ");
         text = BLOCK.matcher(text).replaceAll(" ");
         text = TAG.matcher(text).replaceAll(" ");

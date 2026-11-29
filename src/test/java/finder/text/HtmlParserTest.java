@@ -55,6 +55,20 @@ class HtmlParserTest {
     }
 
     @Test
+    void textStartsWhereThePageSaysItsContentStarts() {
+        String skipLink = """
+                <body><a href="#main-content">Skip to main content</a><header>U of T Home | A-Z Index</header>
+                <section><a name="main-content"></a><h1>Public Health Sciences</h1></section></body>""";
+        assertEquals("Public Health Sciences", HtmlParser.parseHtml(skipLink).text());
+
+        String mainElement = "<body><div>Site banner</div><main class=\"page\"><p>Program overview</p></main></body>";
+        assertEquals("Program overview", HtmlParser.parseHtml(mainElement).text());
+
+        String neither = "<body><div>Site banner</div><p>Program overview</p></body>";
+        assertEquals("Site banner Program overview", HtmlParser.parseHtml(neither).text());
+    }
+
+    @Test
     void linksAreAbsoluteDeduplicatedAndHttpOnly() {
         String html = """
                 <a href="/programs/data-science/">Data</a>
