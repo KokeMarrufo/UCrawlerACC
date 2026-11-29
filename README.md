@@ -32,9 +32,9 @@ Alumni can also create their own account on the landing page. The old `admin`/`a
 mvn test
 ```
 
-There are 173 JUnit 5 tests. None of them touch the network: the crawler tests use a fake site and a local HTTP server, and the portal tests start a real server on a free port with a temporary data folder.
+There are 212 JUnit 5 tests. None of them touch the network: the crawler tests use a fake site and a local HTTP server, and the portal tests start a real server on a free port with a temporary data folder.
 
-## Demo walkthrough (the whole flow, about 6 minutes)
+## Demo walkthrough (the whole flow, about 7 minutes)
 
 Every course feature appears as part of what an alumnus is doing; none of them has its own page or tab. Screenshots of each step are in [`docs/screenshots/`](docs/screenshots/).
 
@@ -43,11 +43,12 @@ Every course feature appears as part of what an alumnus is doing; none of them h
 3. Type `enginering` or `machne lea`. The dropdown offers *Did you mean engineering* / *machine learning* while you type (spell checking). Submit `machine lerning`: results for the words that matched come back with a *Did you mean machine learning?* link. Submit `enginering`: nothing matches the misspelling, so the search runs on *engineering* and says so, with a link to search the original wording anyway.
 4. Click *Search for enginering anyway*, or search `enginering desgn` that way. No program matches, so the page lists *Did you mean one of these?* alternatives for each misspelled word from the page vocabulary, closest first (hover a chip to see how many letters differ). A word with nothing within two edits, such as `xyzzyq`, says so.
 5. **Results.** Pick a university in the filter and search `data science`. Each card shows how many times each word appears on that program's page (frequency count), the requirements read from the page, and the next deadline. Open **Why this rank?** on a card to see the signals behind the order (page ranking). Switch the sort to *Best value*: the closest matches stay first and are ordered by tuition, minimum time and offer rate. A *Recent:* row of chips sits under the search bar.
-6. **Program page.** Open a result. *From the official page* lists the deadlines, fees, admission requirements, emails and phone numbers found in the saved page (regex pattern finding). *What this page talks about* shows how many times your search words appear and the page's most frequent topics, which are links to new searches.
-7. **Apply** on the same page. Enter a bad email, a GPA of `5.2` or a phone number with letters: each field is flagged as you leave it, and the server repeats the same checks on submit (regex validation). Applying twice to the same program is refused.
-8. **Program fit** (nav: *Program fit*). Enter interests such as `machine learning`, a tuition cap and a format. Each university's best matches are shown side by side with a score breakdown.
+6. **Fits my budget**, on the same results page. Open the panel above the results, set a yearly tuition budget (e.g. `20000`, domestic fees), *Master's*, and tick *Deadline not passed yet*. The same search comes back filtered: the line above the results says what was left out and why ("left out 49 different level, 19 deadline passed, 13 over budget" for `data science`), the sort switches to *Fits my budget* (closest matches first, then the fit score), each card gets a *% fit* pill and its breakdown under *Why this rank?*, and *Compare universities* shows the best match per university. Clear the search words and keep the filters to list every program that fits.
+7. **Program page.** Open a result. *From the official page* lists the deadlines, fees with the words around them, admission requirements, emails and phone numbers found in the saved page (regex pattern finding); past dates are marked or left out. *What this page talks about* shows how many times your search words appear and the page's most frequent topics, which are links to new searches.
+8. **Apply** on the same page. Enter a bad email, a GPA of `5.2` or a phone number with letters: each field is flagged as you leave it, and the server repeats the same checks on submit (regex validation). In *Why this program?* type `I want to deepen my knowlege of applied reserch.`: the misspelled words get a wavy underline and a chip under the box offers the fix (*knowledge*, *research*); click it to replace the word. Names such as *Shopify* or *Priya* and words like *worked* are left alone (spell checking on the statement). Applying twice to the same program is refused. A program whose catalog deadline has passed says so, and its Apply button is disabled.
 9. **My applications** shows the status, which refreshes on its own.
-10. Sign out and sign in as `advisor` / `Advisor#2026`. The **Advisor desk** lists every application (accept or reject) and the *Program data* table: one row per university with its source, program count, saved pages and last refresh. **Refresh** recrawls one university in the background. Cached pages are only replaced when a fetch succeeds, and a quiet data check confirms the saved ids, fees and dates are well formed.
+10. Sign out and sign in as `advisor` / `Advisor#2026`. The **Advisor desk** lists every application (accept or reject) and the *Program data* table: one row per university with its source, program count, saved pages and last refresh. **Refresh** recrawls one university in the background. Cached pages are only replaced when a fetch succeeds, and a quiet data check confirms the saved ids, fees and dates are well formed. Times are shown in Toronto time.
+11. *Optional, needs Chrome and internet:* run the UBC Selenium crawl from the command line (see [UBC listing with Selenium](#ubc-listing-with-selenium)) to show the browser-driven crawler that the HTTP crawl cannot replace.
 
 ## Configuration
 
@@ -95,7 +96,7 @@ UBC's program list is a filtered, paginated table, so `ubc --discover` drives a 
 
 `-Dfinder.seleniumManager=false` (or `FINDER_SELENIUM_MANAGER=false`) skips step 2, for example to test the HTTP fallback on a machine that has Chrome. The window runs headless; add `-Dfinder.headless=false` to watch it.
 
-**Optional demo step** (needs Chrome and internet, about five minutes for the filtered listing and the ~90 program pages; it writes to a copy of the data so the bundled catalog stays as submitted):
+**Optional demo step** (needs Chrome and internet, about six minutes for the filtered listing and the ~90 program pages; it writes to a copy of the data so the bundled catalog stays as submitted):
 
 ```bash
 cp -r data /tmp/ubc-demo
@@ -124,7 +125,7 @@ The first line of output says `Selenium crawler with faculty and degree filters 
 | `finder.rank` | Binary heap, keyword ranking, merge sort, value weights |
 | `finder.regex` | Form and data validation, extraction of facts from page text |
 | `finder.universities` | The searchable corpus built from all five universities |
-| `finder.match` | Program fit |
-| `finder.portal` | HTTP server, sessions, accounts, applications, pages |
+| `finder.match` | `ProgramFit`: the *Fits my budget* filters and score used by search |
+| `finder.portal` | HTTP server and routing (`PortalServer`), route handlers (`AccountRoutes`, `AlumniRoutes`, `AdvisorRoutes`, `ApiRoutes`), one view class per page, sessions, accounts, applications |
 
 `docs/report.md` maps each feature to its classes and data structures, `docs/presentation.md` is the presentation script, and `docs/defense-answers.md` has prepared answers for the question round.

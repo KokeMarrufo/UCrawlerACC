@@ -30,7 +30,7 @@
 
 *Type `machne lea`.*
 
-"Now I misspelled *machine*. **Spell checking** uses an AVL tree of the vocabulary to see that *machne* is unknown, then compares it with the vocabulary using edit distance, with a banded two-row version that stops after distance two. The completion for *lea* is ranked by how often each word follows *machine* on the pages, which uses the inverted index's word positions, so *machine learning* comes first."
+"Now I misspelled *machine*. **Spell checking** uses an AVL tree of the vocabulary to see that *machne* is unknown, then walks the trie of the vocabulary carrying one row of the edit-distance table per node. A swap of two letters counts as one edit, and a whole branch is dropped as soon as every value in its row is over two, so only a small part of the 10,000 words is ever compared. The completion for *lea* is ranked by how often each word follows *machine* on the pages, which uses the inverted index's word positions, so *machine learning* comes first."
 
 *Search `enginering`.*
 
@@ -52,7 +52,11 @@
 
 *Switch the sort to Best value.*
 
-"For alumni on a budget, *Best value* keeps the closest matches first and orders them by tuition, minimum time and offer rate, using a stable merge sort."
+"For alumni on a budget, *Best value* keeps the closest matches first and orders them by tuition, minimum time and offer rate, using the same heap with a different comparator."
+
+*Open "Fits my budget" above the results: `20000`, domestic fees, Master's, Deadline not passed yet → Apply filters.*
+
+"This is our recommendation feature, and it lives inside the search. The same results are filtered by budget, level, format, delivery and open deadline, and the line above says what was left out and why. The sort becomes *Fits my budget*: pages with every search word first, then a score of interest, cost, deadline and admission, weighted 45, 30, 15 and 10 percent. Each card shows its percentage and why, and *Compare universities* puts each school's best match side by side. Missing data never hides a program; it is flagged."
 
 ### 4:15 – 5:30 · Program page: parser and pattern finding — `[[owner of HTML parser]]`, `[[owner of pattern finding]]`
 
@@ -68,15 +72,19 @@
 
 "Your search words are counted on this page, and these are the page's most frequent topics, again from a heap. Each one is a new search."
 
-### 5:30 – 6:30 · Apply and Program fit — `[[owner of applications]]`, `[[owner of Program fit]]`
+### 5:30 – 6:30 · Apply: validation and statement spell check — `[[owner of applications]]`, `[[owner of spell check]]`
 
 *In the Apply form, type `alex@` in Email and `5.2` in GPA.*
 
-"Same validation, inline. The GPA must be between 0 and 4.33; the phone must be a ten-digit Canadian number. Fix them, choose a term, submit. You can apply only once per program; that holds even when two submissions arrive at the same time."
+"Same validation, inline. The GPA must be between 0 and 4.33; the phone must be a ten-digit Canadian number."
 
-*Submit, then open Program fit. Enter `machine learning`, `$20,000`, Master's, open deadlines only.*
+*In "Why this program?", type `I want to deepen my knowlege of applied reserch.`*
 
-"**Program fit** is our recommendation feature. It filters by budget, level, format, delivery and open deadlines, then scores interest, cost, deadline and admission, with weights of 45, 30, 15 and 10 percent. Each university's best matches are side by side, and every card shows why. Missing data never hides a program; it is flagged."
+"The statement is spell-checked as you type with the same vocabulary, trie and edit distance as the search box. *knowlege* and *reserch* are underlined and the fix is one click. Names, capitalised words mid-sentence and endings like *worked* are left alone, and a word is only suggested if it occurs at least five times in the pages, so a typo on a university page is never offered as a fix."
+
+*Click the fixes, choose a term, submit.*
+
+"You can apply only once per program; that holds even when two submissions arrive at the same time. And when a program's deadline has passed, the button is disabled and the server refuses the form too."
 
 ### 6:30 – 7:45 · Advisor and crawler — `[[owner of crawler modules]]` (each member names their university)
 
@@ -90,11 +98,11 @@
 
 *Start a Windsor refresh (45 pages, about 30 seconds) and show the progress line; it keeps running in the background while you talk.*
 
-"Two honest limitations: the Alberta and McGill listings are built with JavaScript, so we refresh their known pages rather than discovering new ones, and the UBC listing needs Selenium."
+"Two honest limitations: the Alberta and McGill listings are built with JavaScript, so we refresh their known pages rather than discovering new ones. That is also why McGill has 25 programs and Toronto 157. The UBC listing needs a real browser: our Selenium crawler drives Chrome through its faculty and degree filters, and Selenium Manager supplies the driver, so it runs on any machine with Chrome."
 
 ### 7:45 – 8:30 · Quality and close — `[[speaker 1]]`
 
-"Behind this are 173 JUnit tests: every data structure, 60 regex cases, the crawler against a fake site and a local HTTP server, and the full alumni journey over HTTP, including a test that fails if anyone adds a page named after a course feature. Errors never show a stack trace: users see a reference id, and the details go to the server log. Passwords use PBKDF2, every form has a CSRF token, and sign-in is throttled. Thank you; we're happy to take questions."
+"Behind this are 212 JUnit tests: every data structure, 60 regex cases, the crawler against a fake site and a local HTTP server, and the full alumni journey over HTTP, including a test that fails if anyone adds a page named after a course feature, and one that fails if feature code uses a library sort instead of our own heap and merge sort. Errors never show a stack trace: users see a reference id, and the details go to the server log. Passwords use PBKDF2, every form has a CSRF token, and sign-in is throttled. Thank you; we're happy to take questions."
 
 ---
 
@@ -102,9 +110,8 @@
 
 1. Landing → *Create alumni account* → bad email, month, password → *Sign in* as `alumni`.
 2. Search page → type `mach` → type `machne lea` → search `enginering` → *Search for enginering anyway*.
-3. Search `data science` → open *Why this rank?* on card 1 → sort *Best value*.
+3. Search `data science` → open *Why this rank?* on card 1 → sort *Best value* → open *Fits my budget*: `20000`, domestic, Master's, *Deadline not passed yet* → *Apply filters* → *Compare universities*.
 4. Open *Master of Data Science (MDS)* → facts → topics.
-5. Apply: bad email and GPA → fix → choose a term → submit.
-6. *Program fit*: `machine learning`, `$20,000`, Master's, open deadlines only.
-7. Advisor tab → accept the application → *Program data* → *Start crawl* for Windsor. To make it shorter, start the portal with `-Dfinder.maxPages=10`.
-8. (If asked) alumnus tab → *My applications* shows *Accepted*.
+5. Apply: bad email and GPA → fix → statement `I want to deepen my knowlege of applied reserch.` → click the two fixes → choose a term → submit.
+6. Advisor tab → accept the application → *Program data* → *Start crawl* for Windsor. To make it shorter, start the portal with `-Dfinder.maxPages=10`.
+7. (If asked) alumnus tab → *My applications* shows *Accepted*.

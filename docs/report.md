@@ -47,15 +47,17 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 | Regex validation | `finder.regex.FieldValidator` | Jorge Marrufo (per the brief: email, phone) / `[[OWNER]]` |
 | Regex pattern finding | `finder.regex.PatternFinder` | Jorge Marrufo (per the brief: dates, URLs, phones, emails, prices) / `[[OWNER]]` |
 | Corpus | `finder.universities.Corpus`, `SearchDocument`, `ProgramProfile` | `[[OWNER]]` |
-| Program fit (recommendation) | `finder.match.ProgramFit` | `[[OWNER]]` |
-| Portal | `finder.portal.PortalServer`, `SearchService`, `Views`, `Web`, `AuthStore`, `SessionManager`, `LoginThrottle`, `ApplicationStore`, `CrawlService`; `src/main/resources/web/app.js`, `app.css` | `[[OWNER]]` |
+| Fits my budget (recommendation in search) | `finder.match.ProgramFit` | `[[OWNER]]` |
+| Portal | `finder.portal.PortalServer` (routing), route handlers `AccountRoutes`, `AlumniRoutes`, `AdvisorRoutes`, `ApiRoutes`, page views `LandingPage`, `SearchPage`, `ProgramPage`, `ApplicationsPage`, `AdminPage` with shared `Views`; `SearchService`, `Web`, `AuthStore`, `SessionManager`, `LoginThrottle`, `ApplicationStore`, `CrawlService`; `src/main/resources/web/app.js`, `app.css` | `[[OWNER]]` |
 | Configuration, timing | `finder.AppConfig`, `finder.analysis.IndexBenchmark` | `[[OWNER]]` |
-| Tests | `src/test/java/finder/**` (173 tests) | `[[OWNER(S)]]` |
+| Tests | `src/test/java/finder/**` (212 tests) | `[[OWNER(S)]]` |
 
 ## 3. Additional features (beyond the required list)
 
 - **Five universities in one search.** One adapter module per university behind the `UniversitySource` interface. The portal filters by university and shows per-university result counts.
-- **Program fit (recommendation).** Alumni enter interests, a tuition cap, residency (domestic or international fees), level, format, delivery and whether the deadline must still be open. Each university's best matches are shown side by side, scored as `0.45·interest + 0.30·cost + 0.15·deadline + 0.10·admission`, with the breakdown on each card. Unknown values score 0.5 and are flagged rather than hidden.
+- **Fits my budget (recommendation inside search).** On the results page, alumni can open *Fits my budget* and set a tuition cap, residency (domestic or international fees), level, format, delivery, and whether the program must still be taking applications. The same search is then filtered, and the result line says how many matches were left out and why. The *Fits my budget* sort orders by matched words first, then `0.45·interest + 0.30·cost + 0.15·deadline + 0.10·admission`, with the breakdown under *Why this rank?* and a small per-university comparison. Filters without search words list every program that fits. Unknown values score 0.5 and are flagged rather than hidden.
+- **Spelling help in the application statement.** While the "Why this program?" statement is typed, likely typos get a wavy underline and a one-click fix, using the same vocabulary, trie and edit distance as search (`/api/spell`).
+- **Closed programs.** When a program's catalog deadline has passed, the program page says so, disables Apply and links to similar open programs; the server refuses the submission too.
 - **Best-value sort.** Search results can be ordered by value (tuition, minimum time, offer rate) within the closest matches.
 - **Applications.** Alumni apply once per program, track the status and can withdraw. Advisors accept, reject or mark an application under review, with an optional note.
 - **Advisor data refresh.** Advisors recrawl one university in the background, see progress, and can cancel. Cached pages are only replaced by successful fetches.
@@ -63,22 +65,40 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 
 ## 4. Data structures and algorithms per feature
 
-| Feature | Data structure / algorithm | Why this choice | Where |
-|---|---|---|---|
-| Web crawler | Breadth-first search with an `ArrayDeque` frontier and a `HashSet` of visited URLs; host and path-prefix scope; politeness delay; page limit | BFS reaches the program pages linked from a listing in the fewest hops; the visited set makes each URL O(1) to check and prevents loops | `WebCrawler`, `CrawlPipeline` |
-| Fetching | Retries with exponential backoff (network errors, 429, 5xx), connect and request timeouts, manual redirect following (at most 5), HTML-only, 4 MB cap | Network faults are normal during a crawl; one bad page must not stop it or corrupt the cache | `HttpPageFetcher` |
-| Persistence | Atomic write (temporary file, then move); a CSV is never replaced by an empty one | A crash mid-write never leaves a half-written catalog | `AtomicFiles`, `CsvWriter` |
-| HTML parser | Regular-expression tokenizer that respects quoted attributes; drops `script`, `style`, `nav`, `footer` and comments; starts at `<main>` or the skip-link target; decodes entities | No third-party parser is allowed; content words, not menus, should drive counts and ranking | `HtmlParser` |
-| Inverted index | `HashMap<word, LinkedHashMap<docId, Posting>>`; each `Posting` holds a sorted `int[]` of word positions | Lookup cost follows the number of hits, not the corpus size; positions enable phrase matching by binary search | `InvertedIndex`, `Posting` |
-| Frequency count | Length of one posting list (O(1) after two hash lookups); top words from a binary heap built bottom-up | Exactly "occurrences of a word in a specific URL"; the heap returns the top k without sorting everything | `FrequencyCount` |
-| Spell checking | AVL tree vocabulary (balanced, ordered); Levenshtein distance with a full-matrix version and a two-row banded version with early exit at distance 2; length-difference pruning | O(log n) membership tests for "is this word misspelled?"; the banded distance makes comparing against ~10,000 words cheap | `AvlTree`, `Vocabulary`, `EditDistance`, `SpellChecker` |
-| Word completion | Trie with a corpus count per word; top completions kept in a bounded binary heap; multi-word completions re-ranked by how often they follow the previous word (index phrase count), using merge sort | Prefix search is O(prefix length + subtree size); counts make the likely word come first | `Trie`, `WordCompletion`, `SearchService.complete` |
-| Search frequency | `HashMap<word, count>` persisted to TSV; trending = top k popped from a binary heap; per-user recent searches in a bounded deque | Counts per word as the brief asks; the heap gives the top k in O(n + k log n) | `SearchFrequency` |
-| Page ranking | Binary max-heap built in O(n) over every matching page; ordered by words matched, words in the program name, phrase hits, then total occurrences; stable merge sort for the best-value order | Only the 10 results on screen are popped; merge sort is stable, so ties keep their relevance order | `BinaryHeap`, `KeywordRanker`, `MergeSort`, `WeightModel` |
-| Regex validation | Anchored patterns for email, Canadian phone, username, password strength, full name, GPA (0–4.33), graduation month, start term, URL, money and ISO dates; markup rejected; same checks in the browser (via `/api/validate`) and on the server | Users get immediate feedback, and the server never trusts the browser | `FieldValidator` |
-| Regex pattern finding | Patterns for deadlines, dates, money, emails, phones, URLs, GPA requirements and language tests (IELTS, TOEFL, …) run over each page's text | Turns unstructured page text into facts alumni actually need | `PatternFinder`, `Corpus.facts` |
-| Program fit | Filters, coverage filter, weighted score, stable merge sort, per-university summaries | Transparent and explainable recommendation | `ProgramFit` |
-| Sessions and throttle | `ConcurrentHashMap` sessions; sliding-window `ArrayDeque` of failure times per user and per IP | Thread-safe under the JDK server's worker pool | `SessionManager`, `LoginThrottle` |
+n = programs/pages (408), V = vocabulary words (10,372), m = word length, k = result or edit limit, L = page length in characters, h = matching pages for a query.
+
+| Feature | Data structure / algorithm | Time / space | Why this choice | Where |
+|---|---|---|---|---|
+| Web crawler | Breadth-first search with an `ArrayDeque` frontier and a `HashSet` of visited URLs; host and path-prefix scope; robots.txt (RFC 9309) per host; politeness delay; page limit | O(P + E) for P pages and E links seen; O(P) visited set | BFS reaches the program pages linked from a listing in the fewest hops; the visited set makes each URL O(1) to check and prevents loops | `WebCrawler`, `RobotsTxt`, `RobotsCache`, `CrawlPipeline` |
+| UBC listing | Selenium (real Chrome) with explicit waits: keyword, faculty × degree-level filters, pagination; driver from a configured path or Selenium Manager | One page load per filter combination and result page, plus one per program (~90) | The UBC table is filled in by JavaScript and filtered by dropdowns | `UbcSeleniumCrawler`, `PageInteractions`, `DetailScraper`, `DriverConfig` |
+| Fetching | Retries with exponential backoff (network errors, 429, 5xx), connect and request timeouts, manual redirect following (at most 5), HTML-only, 4 MB cap | At most 3 attempts per page; O(4 MB) memory per page | Network faults are normal during a crawl; one bad page must not stop it or corrupt the cache | `HttpPageFetcher` |
+| Persistence | Atomic write (temporary file, then move); a CSV is never replaced by an empty one | O(file size) | A crash mid-write never leaves a half-written catalog | `AtomicFiles`, `CsvWriter` |
+| HTML parser | Regular-expression stages that respect quoted attributes; drop `script`, `style`, `nav`, `footer`, comments, back-links, breadcrumbs, title-prefixed headings and repeated blocks; start at `<main>` or the skip-link target; decode entities | O(L) per stage, a fixed number of stages; O(L) space | No third-party parser is allowed; content words, not menus, should drive counts and ranking | `HtmlParser`, `PageStore` |
+| Inverted index | `HashMap<word, LinkedHashMap<docId, Posting>>`; each `Posting` holds a sorted `int[]` of word positions | Build O(total words); lookup O(1) per word + O(h) to read its postings; phrase check O(p log q) per page by binary search; space O(total words) | Lookup cost follows the number of hits, not the corpus size; positions enable phrase matching | `InvertedIndex`, `Posting` |
+| Frequency count | Length of one posting's position array; top topics from a binary heap built bottom-up, skipping page-boilerplate words and course codes | Count O(1) after two hash lookups; topics O(L + u + t log u) for u distinct words, t topics | Exactly "occurrences of a word in a specific URL"; the heap returns the top t without sorting everything | `FrequencyCount` |
+| Spell checking | AVL tree for membership; trie walk carrying one optimal-string-alignment (Damerau–Levenshtein) DP row per node, pruned when the row minimum exceeds the limit (2, or 1 for ≤ 4 letters); banded two-row distance as the reference | Known? O(m log V). Suggestions O(m · visited nodes), about 0.13 ms, vs O(V·k·m) for a full scan (2.5 ms). Statement check O(n) words, about 3.5 ms for 2,000 characters | Membership and candidates from structures built once from the pages; swaps count as one edit; a BK-tree cannot be used with OSA (not a metric) or for prefixes | `AvlTree`, `Trie`, `Vocabulary`, `EditDistance`, `SpellChecker` |
+| Word completion | Trie with a count per word; the k best of the prefix's subtree kept in a bounded binary heap; multi-word completions re-ranked by phrase count (index positions) with merge sort; typo-tolerant prefixes by the same row walk | O(p + S log k) for prefix length p and S subtree nodes; O(k) extra space | The likely word comes first without sorting the subtree | `Trie`, `WordCompletion`, `SearchService.complete` |
+| Search frequency | `HashMap<word, count>` persisted to TSV; trending = top k popped from a binary heap; per-user recent searches in a bounded deque | Record O(query words); trending O(u + k log u); space O(u) | Counts per word as the brief asks | `SearchFrequency` |
+| Page ranking | Binary max-heap built in O(h) over the matching pages; ordered by words matched, words in the name, phrase hits, then occurrences; *Best value* and *Fits my budget* sorts use the same heap with other comparators | O(h + 10·page · log h) per results page; O(h) space | Only the results on screen are popped, never a full sort | `BinaryHeap`, `KeywordRanker`, `WeightModel` |
+| Sorting | Stable merge sort (own implementation); a test forbids library sorts in feature code | O(n log n) time, O(n) space | Stable, so equal keys keep their earlier order | `MergeSort`, `OwnDataStructuresTest` |
+| Regex validation | Anchored patterns for email, Canadian phone, username, password strength, full name, GPA (0–4.33), graduation month, start term, URL, money and ISO dates; markup rejected; same checks in the browser (via `/api/validate`) and on the server | O(input length) each; inputs capped (64 KB forms, 200-character queries, 2,000-character statements) | Users get immediate feedback, and the server never trusts the browser | `FieldValidator` |
+| Regex pattern finding | Patterns for deadlines, dates, money (with context), emails, phones, URLs (no social-media accounts), GPA requirements and language tests run over each page's text; computed once per page and cached | O(L) per pattern per page, once per corpus load | Turns unstructured page text into facts alumni actually need | `PatternFinder`, `Corpus.facts` |
+| Fits my budget | Hard filters over the search matches, weighted score, the ranking heap, per-university summary | O(h) to filter and score + the ranking heap | Transparent and explainable; it narrows the same search instead of being a separate tool | `ProgramFit`, `SearchService` |
+| Data refresh | One immutable `Engine` (index, AVL, trie, spell checker) in an `AtomicReference`, replaced with one `set` after a crawl | Rebuild O(total words) off the request path; swap O(1) | Searches in progress finish on the old data; no locks on the read path | `SearchService`, `CrawlService` |
+| Sessions and throttle | `ConcurrentHashMap` sessions; sliding-window `ArrayDeque` of failure times per user and per IP | O(1) per request; O(failures in the window) | Thread-safe under the JDK server's worker pool | `SessionManager`, `LoginThrottle` |
+
+**Coverage is uneven: Toronto 157, Alberta 120, UBC 61, Windsor 45, McGill 25.** These counts are what each university publishes in a form we could crawl, not how many programs each university has.
+- **Toronto.** The School of Graduate Studies calendar has one page per graduate unit and lists every degree and field, so the crawl finds 157 programs.
+- **McGill.** The program list at `mcgill.ca/gradapplicants/programs` is built by JavaScript, so `--discover` cannot read it. The 25 programs came from the group's combined export. Their pages are refreshed, but no new ones are found.
+- **Windsor.** The 45 programs are those reachable from its graduate-programs listing in the member's crawl.
+- **Alberta.** Its listing is also built by JavaScript, but the export already had its 120 programs.
+
+What the gap affects:
+- **Per-university result counts.** The chips in search and the "Compare universities" table reflect coverage. "engineering" matches UBC 53, Toronto 32, Alberta 30, Windsor 11 and McGill 10. Part of the gap between Toronto and McGill is that Toronto has more than six times as many programs in the data.
+- **Ranking within a university.** This is not affected, because scores use counts on each page, not corpus-wide statistics.
+- **Vocabulary and completion.** These lean towards Toronto's wording. The trie counts come from all pages, so a word McGill uses but Toronto doesn't is still known; it just completes later.
+
+We did not pad the small universities with guessed data. Closing the gap needs a browser crawl of the McGill listing, as UBC has, and is listed as future work.
 
 **Timing (Chapter 1).** `finder.analysis.IndexBenchmark` counts the same word by scanning all 408 documents and by one index lookup, 300 times each. The counts must match, and the index is orders of magnitude faster. On the development VM: `science` 12,886 ms by scan vs 1.7 ms by index, `engineering` 12,699 ms vs 0.13 ms (totals for 300 lookups; same counts, 1,588 and 2,803). Run it with `mvn -q compile exec:java -Dexec.mainClass=finder.analysis.IndexBenchmark`.
 
@@ -90,25 +110,26 @@ Every feature appears where an alumnus would need it; no page, tab or menu item 
 |---|---|---|
 | Web crawler | Advisor desk, *Program data*: per-university source, saved pages, last refresh, and **Start crawl** | `screenshots/15-advisor-desk.png` |
 | HTML parser | Every snippet, word count and fact comes from the parsed page; the program page shows its source and snapshot under *Where this comes from* | `screenshots/09-program-page-facts-and-word-counts.png` |
-| Spell checking | Typing `machne lea` offers *Did you mean machine learning*; searching `enginering` runs on *engineering*; a query with no matches lists alternatives per word | `screenshots/04-spelling-fix-while-typing.png`, `05-autocorrected-search.png`, `06-no-results-alternatives.png` |
+| Spell checking | Typing `machne lea` offers *Did you mean machine learning*; searching `enginering` runs on *engineering*; a query with no matches lists alternatives per word; typos in the application statement are underlined with a one-click fix | `screenshots/04-spelling-fix-while-typing.png`, `05-autocorrected-search.png`, `06-no-results-alternatives.png`, `16-statement-spell-check.png` |
 | Word completion | Search box dropdown while typing, with corpus counts | `screenshots/03-word-completion-while-typing.png` |
 | Frequency count | Result cards (`data ×34 science ×23`) and the program page (*Your search on this page* and *Most mentioned topics*) | `screenshots/07-results-frequency-requirements-why-this-rank.png`, `09-…` |
 | Search frequency | *Trending with alumni* beside the search box, *Your recent searches*, the *Recent:* row under the bar, and recent searches in the dropdown | `screenshots/02-search-home-recent-and-trending.png` |
-| Page ranking | Result order (*most relevant first*), the *Why this rank?* detail, and the *Best value* sort | `screenshots/07-…`, `08-results-best-value.png` |
+| Page ranking | Result order (*most relevant first*), the *Why this rank?* detail, and the *Best value* and *Fits my budget* sorts | `screenshots/07-…`, `08-results-best-value.png`, `13-results-fits-my-budget.png` |
 | Inverted index | Behind search, counts, phrase hits and the completion ranking; the per-university result counts on the filter chips | `screenshots/05-…`, `07b-results-full-page.png` |
 | Regex validation | Sign-up and application forms, field by field as you type, repeated on the server; advisor desk data check | `screenshots/01-landing-inline-signup-validation.png`, `10-apply-inline-validation.png`, `11-server-side-recheck.png` |
-| Regex pattern finding | *From the official page* on the program page (deadlines, fees, dates, requirements, email, phone), requirement chips and the deadline on result cards, deadlines in Program fit | `screenshots/09-…`, `07-…`, `13-program-fit.png` |
+| Regex pattern finding | *From the official page* on the program page (deadlines, fees, dates, requirements, email, phone), requirement chips and the deadline on result cards, and the deadline used by *Fits my budget* | `screenshots/09-…`, `07-…`, `13-results-fits-my-budget.png` |
 
 Other screenshots: `12-application-submitted.png`, `14-my-applications.png`.
 
 ## 6. Testing
 
-`mvn test` runs 173 JUnit 5 tests in about 10 seconds, with no network access:
+`mvn test` runs 212 JUnit 5 tests in about 15 seconds, with no network access:
 
 | Test class | Covers |
 |---|---|
 | `text.TextStructuresTest` | AVL tree balance (sorted inserts) and agreement with `TreeSet` on random words, trie counts and completions, edit distance (known values; banded agrees with the full matrix), spell suggestions and did-you-mean, snippets |
-| `text.HtmlParserTest` | Visible text, quoted `>` in attributes, meta values with apostrophes, `<main>` and skip-link start, links, snapshot compaction |
+| `text.HtmlParserTest` | Visible text, quoted `>` in attributes, meta values with apostrophes, `<main>` and skip-link start, links, snapshot compaction; back-links, breadcrumbs, title-prefixed headings and repeated blocks dropped; nested documents removed and recompaction idempotent; snippets without stutter |
+| `text.SpellingOnBundledDataTest` | Spelling and completion on the real 406 pages: `machne lea` → machine learning, typo-tolerant completion, the statement check (flags typos, not names, inflections or rare words; offsets; limits) |
 | `index.IndexTest` | Postings and positions, phrase counts, frequency count, search frequency persistence, malformed lines |
 | `rank.RankingTest` | Heap order and empty-heap errors, keyword signals, merge sort stability, value weights |
 | `regex.RegexTest` | 60 cases of valid and invalid inputs for every field, date parsing, fact extraction, deadline snippets |
@@ -117,8 +138,11 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`.
 | `universities.CorpusTest` | The bundled 408 programs and ≥ 400 pages load with no warnings; index and full scan agree |
 | `match.ProgramFitTest` | The score formula, interest coverage, budget/deadline/delivery/format filters, unknown tuition flagged, misspelled interests corrected, international tuition, per-university summary, form errors |
 | `portal.PortalStoresTest` | Hashed accounts and duplicates, retired default passwords, malformed lines, session idle and absolute expiry, throttle, one application per program (also under concurrent submissions), allowed decision steps, legacy file migration |
-| `portal.SearchServiceTest` | Ranking, auto-correct, alternatives, phrase-aware completion, value sort, facts on cards |
-| `portal.PortalFlowTest` | The full alumni and advisor journey over HTTP; no feature-named pages; CSRF; throttle; 404/405/401; 500 with a reference id; session expiry; background crawl |
+| `portal.SearchServiceTest` | Ranking, auto-correct, alternatives, phrase-aware completion, bounded value sort, *Fits my budget* filters, exclusions, fit order and browsing without words, closed programs, facts on cards |
+| `portal.PortalFlowTest` | The full alumni and advisor journey over HTTP; no feature-named pages; CSRF (forms, `/api/validate`, `/api/spell`); throttle; 404/405/401/413; 500 with a reference id (logged, not printed); duplicate and stale-tab applications; closed programs refused; unknown university filter; session expiry; background crawl |
+| `portal.ViewsTest` | Times shown in Toronto time, tab titles at most 60 characters |
+| `crawl.RobotsTest` | robots.txt groups, longest-match Allow/Disallow, wildcards, crawl delay, unreachable robots.txt |
+| `OwnDataStructuresTest` | Feature code uses the project's own sorting and ranking (no `Collections.sort`, `List.sort`, `Arrays.sort`, `sorted()`, `PriorityQueue`, `TreeMap`, `TreeSet`) |
 
 ## 7. Error handling
 
