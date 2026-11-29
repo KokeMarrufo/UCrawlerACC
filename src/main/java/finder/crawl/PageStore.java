@@ -33,6 +33,9 @@ public final class PageStore {
     private static final Pattern ARTICLE = Pattern.compile("(?is)<article\\b[^>]*>.*?</article>");
     private static final Pattern BODY_OPEN = Pattern.compile("(?is)<body\\b[^>]*>");
     private static final Pattern TITLE = Pattern.compile("(?is)<title[^>]*>.*?</title>");
+    // Some UBC pages embed the same fragment as a document inside the document, 10+ levels deep.
+    private static final Pattern NESTED_DOCUMENT = Pattern.compile("(?is)</?(?:html|body|head)\\b[^>]*>|<!doctype[^>]*>");
+    private static final Pattern EMPTY_WRAPPER = Pattern.compile("(?is)<(div|span|section)>\\s*</\\1>");
     private static final Pattern DESCRIPTION = Pattern.compile(
             "(?is)<meta[^>]*name\\s*=\\s*[\"']description[\"'][^>]*>|<meta[^>]*content\\s*=\\s*[\"'][^\"']*[\"'][^>]*name\\s*=\\s*[\"']description[\"'][^>]*>");
 
@@ -101,6 +104,12 @@ public final class PageStore {
         content = DROP_BLOCKS.matcher(content).replaceAll(" ");
         content = VOID_MEDIA.matcher(content).replaceAll("");
         content = stripAttributes(content);
+        content = NESTED_DOCUMENT.matcher(content).replaceAll("");
+        String before;
+        do {
+            before = content;
+            content = EMPTY_WRAPPER.matcher(content).replaceAll("");
+        } while (!content.equals(before));
         content = content.replaceAll("[ \\t\\x0B\\f\\r]+", " ").replaceAll("\\s*\\n\\s*", "\n").trim();
         StringBuilder out = new StringBuilder(content.length() + 512);
         out.append("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
@@ -114,6 +123,37 @@ public final class PageStore {
         }
         out.append("</head>\n<body>\n").append(content).append("\n</body>\n</html>\n");
         return out.toString();
+    }
+
+    /**
+     * Re-applies {@link #compact} to a page that is already saved, keeping its source URL and fetch
+     * time. Used to clean the bundled snapshots after the compaction rules change. Returns true when
+     * the file changed.
+     */
+    public static boolean recompact(Path file) throws IOException {
+        String saved = Files.readString(file);
+        String again = compact(saved, HtmlParser.extractUrl(saved), HtmlParser.fetchedAt(saved));
+        if (again.equals(saved)) {
+            return false;
+        }
+        AtomicFiles.write(file, again);
+        return true;
+    }
+
+    /** Recompacts every saved page under {@code pagesDir}; prints how many changed. */
+    public static void main(String[] args) throws IOException {
+        Path pagesDir = Path.of(args.length > 0 ? args[0] : "data/pages");
+        int changed = 0;
+        int total = 0;
+        try (java.util.stream.Stream<Path> files = Files.walk(pagesDir)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".html")).toList()) {
+                total++;
+                if (recompact(file)) {
+                    changed++;
+                }
+            }
+        }
+        System.out.println("Recompacted " + changed + " of " + total + " saved pages in " + pagesDir);
     }
 
     public static String sanitize(String id) {

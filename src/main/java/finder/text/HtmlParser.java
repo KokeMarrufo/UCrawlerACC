@@ -44,6 +44,17 @@ public final class HtmlParser {
     private static final Pattern MAIN_START = Pattern.compile(
             "(?is)<(?:main\\b|[a-z][a-z0-9]*\\b[^>]*?\\b(?:id|name)\\s*=\\s*[\"'](?:main-content|maincontent|main)[\"'])");
 
+    // "Go to programs search", "Back to all programs", "Skip to main content": site navigation, not content.
+    private static final Pattern BACK_LINK = Pattern.compile(
+            "(?is)(?:<(p|li|div|span)\\b" + ATTRIBUTES + ">\\s*)?<a\\b" + ATTRIBUTES + ">\\s*(?:[←«‹]\\s*)?"
+                    + "(?:go\\s+to|back\\s+to|return\\s+to|skip\\s+to|view\\s+all)\\b[^<]{0,60}</a>\\s*(?:</\\1\\s*>)?");
+    // Breadcrumb trails that survived as plain lists: "Home > Programs > ..." / "Home / Programs / ...".
+    private static final Pattern BREADCRUMB = Pattern.compile(
+            "(?is)<(ol|ul|p|div)\\b" + ATTRIBUTES + ">\\s*(?:<li\\b" + ATTRIBUTES + ">\\s*)?<a\\b" + ATTRIBUTES
+                    + ">\\s*home\\s*</a>(?:(?!</\\1).){0,600}?</\\1\\s*>");
+    private static final Pattern HEADING = Pattern.compile("(?is)(<h([2-6])\\b" + ATTRIBUTES + ">)(.*?)(</h\\2\\s*>)");
+    private static final char SEGMENT = '\u0001';
+
     private HtmlParser() {}
 
     public static ParsedPage read(Path file) throws IOException {
@@ -142,10 +153,17 @@ public final class HtmlParser {
         return "";
     }
 
+    /**
+     * The words a reader sees in the content area. Besides scripts, styles, navigation and footers,
+     * this drops back-links and breadcrumbs ("Go to programs search"), strips a section heading's
+     * prefix when it only repeats the page title ("Civil and Mineral Engineering: Civil Engineering
+     * MASc" becomes "Civil Engineering MASc"), and skips a block that repeats the block before it.
+     */
     public static String visibleText(String html) {
         if (html == null || html.isEmpty()) {
             return "";
         }
+        String pageTitle = title(html);
         String text = COMMENT.matcher(html).replaceAll(" ");
         text = HEAD.matcher(text).replaceAll(" ");
         Matcher main = MAIN_START.matcher(text);
@@ -153,11 +171,47 @@ public final class HtmlParser {
             text = text.substring(main.start());
         }
         text = NON_CONTENT.matcher(text).replaceAll(" ");
-        text = BLOCK.matcher(text).replaceAll(" ");
+        text = BACK_LINK.matcher(text).replaceAll(" ");
+        text = BREADCRUMB.matcher(text).replaceAll(" ");
+        text = withoutTitlePrefix(text, pageTitle);
+        text = BLOCK.matcher(text).replaceAll(String.valueOf(SEGMENT));
         text = TAG.matcher(text).replaceAll(" ");
         text = decode(text);
         text = text.replace('\u00a0', ' ');
-        return text.replaceAll("\\s+", " ").trim();
+        StringBuilder out = new StringBuilder(text.length());
+        String previous = "";
+        for (String segment : text.split(String.valueOf(SEGMENT))) {
+            String clean = segment.replaceAll("\\s+", " ").trim();
+            if (clean.isEmpty() || clean.equalsIgnoreCase(previous)) {
+                continue;
+            }
+            out.append(out.isEmpty() ? "" : " ").append(clean);
+            previous = clean;
+        }
+        return out.toString();
+    }
+
+    /** "Title: Section" headings become "Section" when "Title" is the page title. */
+    private static String withoutTitlePrefix(String html, String pageTitle) {
+        if (pageTitle == null || pageTitle.length() < 4) {
+            return html;
+        }
+        String prefix = pageTitle.toLowerCase(Locale.ROOT);
+        Matcher heading = HEADING.matcher(html);
+        StringBuilder out = new StringBuilder(html.length());
+        while (heading.find()) {
+            String inner = inlineText(heading.group(3));
+            String replacement = heading.group();
+            if (inner.toLowerCase(Locale.ROOT).startsWith(prefix)) {
+                String rest = inner.substring(prefix.length()).replaceFirst("^\\s*[:\\-–—|]\\s*", "").trim();
+                if (!rest.isEmpty() && rest.length() < inner.length()) {
+                    replacement = heading.group(1) + rest + heading.group(4);
+                }
+            }
+            heading.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        heading.appendTail(out);
+        return out.toString();
     }
 
     /**

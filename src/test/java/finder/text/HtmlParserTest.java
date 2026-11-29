@@ -69,6 +69,50 @@ class HtmlParserTest {
     }
 
     @Test
+    void backLinksBreadcrumbsAndRepeatedTitlesAreNotContent() {
+        String html = "<html><head><title>Civil and Mineral Engineering | Graduate Calendar</title></head><body><main>"
+                + "<p><a href=\"/programs\">Go to programs search</a></p>"
+                + "<ol><li><a href=\"/\">Home</a></li><li><a href=\"/p\">Programs</a></li><li>Civil</li></ol>"
+                + "<h1>Civil and Mineral Engineering</h1>"
+                + "<h3>Civil and Mineral Engineering: Introduction</h3><p>Cities need engineers.</p>"
+                + "<h3>Civil and Mineral Engineering: Civil Engineering MASc</h3><p>A research thesis.</p>"
+                + "<h2>Overview</h2><h2>Overview</h2><p>Same heading twice in the markup.</p>"
+                + "<a href=\"/back\">← Back to all programs</a></main></body></html>";
+        String text = HtmlParser.visibleText(html);
+        assertEquals("Civil and Mineral Engineering Introduction Cities need engineers. Civil Engineering MASc "
+                + "A research thesis. Overview Same heading twice in the markup.", text);
+    }
+
+    @Test
+    void nestedDocumentsAndEmptyWrappersAreRemovedFromSnapshots(@TempDir Path dir) throws Exception {
+        String inner = "<html><body>".repeat(5) + "<p>Go deeper</p>" + "</body></html>".repeat(5);
+        String html = "<html><head><title>Nested</title></head><body><main><div><div></div><span> </span></div>"
+                + inner + "<p>" + "Program text. ".repeat(200) + "</p></main></body></html>";
+        String compact = PageStore.compact(html, "https://example.test/nested", "2026-11-29T20:00:00Z");
+        assertEquals(1, compact.split("<html", -1).length - 1, "one document, not six");
+        assertEquals(1, compact.split("<body", -1).length - 1);
+        assertFalse(compact.contains("<div></div>"));
+        assertTrue(compact.contains("<p>Go deeper</p>"));
+        Path file = dir.resolve("nested.html");
+        Files.writeString(file, compact.replace("<main>", "<main><div></div>"));
+        assertTrue(PageStore.recompact(file));
+        assertFalse(PageStore.recompact(file), "recompacting is idempotent");
+        assertEquals("https://example.test/nested", HtmlParser.read(file).url());
+        assertEquals("2026-11-29T20:00:00Z", HtmlParser.read(file).fetchedAt());
+    }
+
+    @Test
+    void snippetsDoNotStutter() {
+        assertEquals("Civil Engineering offers a thesis.", Snippet.withoutRepeats(
+                "Civil Engineering Civil Engineering Civil Engineering offers a thesis."));
+        assertEquals("glaciers and glaciers", Snippet.withoutRepeats("glaciers and glaciers"),
+                "only back-to-back repeats are collapsed");
+        List<Snippet.Part> parts = Snippet.around("Data Science: Data Science: Data Science is a program.",
+                java.util.Set.of("data"), 80);
+        assertEquals("Data Science is a program.", String.join("", parts.stream().map(Snippet.Part::text).toList()));
+    }
+
+    @Test
     void linksAreAbsoluteDeduplicatedAndHttpOnly() {
         String html = """
                 <a href="/programs/data-science/">Data</a>
