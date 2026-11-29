@@ -4,9 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * AVL tree of vocabulary words. Prefix completion walks this tree.
- * A plain sorted list would also answer prefixes; the AVL keeps inserts balanced,
- * which is the Chapter 3 structure this feature is built on.
+ * AVL tree of vocabulary words: the spell checker's dictionary.
+ * Rotations keep the height O(log n) however the words arrive (the catalog is close to sorted,
+ * which would turn a plain binary search tree into a linked list), so "is this query word in the
+ * vocabulary?" is a logarithmic lookup and an in-order walk yields the words alphabetically.
  */
 public final class AvlTree {
     private Node root;
@@ -54,6 +55,41 @@ public final class AvlTree {
         List<String> out = new ArrayList<>();
         inOrder(root, out);
         return out;
+    }
+
+    /** Visits every word in alphabetical order without copying the tree into a list. */
+    public void forEachInOrder(java.util.function.Consumer<String> visitor) {
+        java.util.ArrayDeque<Node> stack = new java.util.ArrayDeque<>();
+        Node node = root;
+        while (node != null || !stack.isEmpty()) {
+            while (node != null) {
+                stack.push(node);
+                node = node.left;
+            }
+            node = stack.pop();
+            visitor.accept(node.key);
+            node = node.right;
+        }
+    }
+
+    /** True when every node's subtrees differ in height by at most one and keys are ordered. Used by tests. */
+    public boolean isBalanced() {
+        return checkBalanced(root, null, null) >= 0;
+    }
+
+    private int checkBalanced(Node node, String low, String high) {
+        if (node == null) {
+            return 0;
+        }
+        if ((low != null && node.key.compareTo(low) <= 0) || (high != null && node.key.compareTo(high) >= 0)) {
+            return -1;
+        }
+        int left = checkBalanced(node.left, low, node.key);
+        int right = checkBalanced(node.right, node.key, high);
+        if (left < 0 || right < 0 || Math.abs(left - right) > 1) {
+            return -1;
+        }
+        return 1 + Math.max(left, right);
     }
 
     private Node insert(Node node, String key) {

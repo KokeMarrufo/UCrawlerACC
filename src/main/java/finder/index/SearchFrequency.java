@@ -1,101 +1,186 @@
 package finder.index;
 
+import finder.crawl.AtomicFiles;
+import finder.rank.BinaryHeap;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Hash map of searched words to how many times each was searched.
- * The map is rewritten to a file on every update so it survives a restart.
+ * Search frequency: which words have been searched and how many times.
+ *
+ * <ul>
+ *   <li>A hash map of word → times searched, across all alumni. "Trending" is its top k, taken
+ *       from a heap built over the map.</li>
+ *   <li>Each user's recent queries in a bounded deque (newest first, no repeats), so the search
+ *       bar can offer "search again".</li>
+ * </ul>
+ * Both are written to disk on every update (atomically) and survive a restart. Lines that do not
+ * parse are skipped with a warning instead of failing startup.
  */
 public final class SearchFrequency {
+    public static final int RECENT_PER_USER = 8;
+
     private final Path file;
+    private final Path historyFile;
     private final Map<String, Integer> counts = new HashMap<>();
+    private final Map<String, Deque<String>> recent = new HashMap<>();
 
     public SearchFrequency(Path file) {
         this.file = file;
+        this.historyFile = file == null ? null : file.resolveSibling("search-history.tsv");
     }
 
     public synchronized void load() throws IOException {
         counts.clear();
-        if (file == null || Files.notExists(file)) {
-            return;
-        }
-        for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-            if (line.isBlank() || line.startsWith("#")) {
-                continue;
-            }
-            int tab = line.indexOf('\t');
-            if (tab <= 0) {
-                continue;
-            }
-            String word = line.substring(0, tab).trim();
-            String raw = line.substring(tab + 1).trim();
-            try {
-                int count = Integer.parseInt(raw);
-                if (!word.isEmpty() && count > 0) {
-                    counts.put(word, count);
+        recent.clear();
+        if (file != null && Files.isRegularFile(file)) {
+            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                if (line.isBlank() || line.startsWith("#")) {
+                    continue;
                 }
-            } catch (NumberFormatException ex) {
-                System.out.println("Skipping search-frequency line: " + line);
+                int tab = line.indexOf('\t');
+                if (tab <= 0) {
+                    continue;
+                }
+                String word = line.substring(0, tab).trim();
+                try {
+                    int count = Integer.parseInt(line.substring(tab + 1).trim());
+                    if (!word.isEmpty() && count > 0) {
+                        counts.put(word, count);
+                    }
+                } catch (NumberFormatException ex) {
+                    System.err.println("Skipping search-frequency line: " + line);
+                }
+            }
+        }
+        if (historyFile != null && Files.isRegularFile(historyFile)) {
+            for (String line : Files.readAllLines(historyFile, StandardCharsets.UTF_8)) {
+                String[] parts = line.split("\t", 2);
+                if (parts.length == 2 && !parts[0].isBlank() && !parts[1].isBlank()) {
+                    Deque<String> mine = recent.computeIfAbsent(parts[0], key -> new ArrayDeque<>());
+                    if (mine.size() < RECENT_PER_USER) {
+                        mine.addLast(parts[1]);
+                    }
+                }
             }
         }
     }
 
+    /** Records a search by an anonymous caller (word counts only). */
     public synchronized void record(List<String> words) throws IOException {
-        if (words == null || words.isEmpty()) {
-            return;
-        }
+        record(null, null, words);
+    }
+
+    /**
+     * Records one search: every word's count goes up by one and, when a user is given, the raw
+     * query moves to the front of that user's recent list.
+     */
+    public synchronized void record(String user, String query, List<String> words) throws IOException {
         boolean changed = false;
-        for (String word : words) {
-            if (word == null || word.isBlank()) {
-                continue;
+        if (words != null) {
+            for (String word : words) {
+                if (word != null && !word.isBlank()) {
+                    counts.merge(word, 1, Integer::sum);
+                    changed = true;
+                }
             }
-            counts.merge(word, 1, Integer::sum);
-            changed = true;
+        }
+        boolean historyChanged = false;
+        if (user != null && !user.isBlank() && query != null && !query.isBlank()) {
+            String cleaned = query.trim().replaceAll("\\s+", " ");
+            if (cleaned.length() > 120) {
+                cleaned = cleaned.substring(0, 120);
+            }
+            Deque<String> mine = recent.computeIfAbsent(user, key -> new ArrayDeque<>());
+            for (Iterator<String> it = mine.iterator(); it.hasNext(); ) {
+                if (it.next().equalsIgnoreCase(cleaned)) {
+                    it.remove();
+                }
+            }
+            mine.addFirst(cleaned);
+            while (mine.size() > RECENT_PER_USER) {
+                mine.removeLast();
+            }
+            historyChanged = true;
         }
         if (changed) {
             save();
         }
+        if (historyChanged) {
+            saveHistory();
+        }
     }
 
     public synchronized int count(String word) {
-        if (word == null) {
-            return 0;
-        }
-        return counts.getOrDefault(word, 0);
+        return word == null ? 0 : counts.getOrDefault(word, 0);
     }
 
+    /** Every searched word, most searched first. */
     public synchronized List<Entry> ranking() {
         List<Entry> entries = new ArrayList<>();
-        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
-            entries.add(new Entry(entry.getKey(), entry.getValue()));
-        }
+        counts.forEach((word, count) -> entries.add(new Entry(word, count)));
         entries.sort(Comparator.comparingInt(Entry::count).reversed().thenComparing(Entry::word));
         return entries;
+    }
+
+    /** The k most searched words, popped from a heap built over the counts. */
+    public synchronized List<Entry> trending(int k) {
+        List<Entry> entries = new ArrayList<>();
+        counts.forEach((word, count) -> entries.add(new Entry(word, count)));
+        Comparator<Entry> order = Comparator.comparingInt(Entry::count)
+                .thenComparing(Comparator.comparing(Entry::word).reversed());
+        return BinaryHeap.of(entries, order).popTop(k);
+    }
+
+    /** A user's recent queries, newest first. */
+    public synchronized List<String> recent(String user) {
+        Deque<String> mine = user == null ? null : recent.get(user);
+        return mine == null ? List.of() : List.copyOf(mine);
+    }
+
+    public synchronized int totalSearches() {
+        int total = 0;
+        for (int count : counts.values()) {
+            total += count;
+        }
+        return total;
     }
 
     public synchronized void save() throws IOException {
         if (file == null) {
             return;
         }
-        if (file.getParent() != null) {
-            Files.createDirectories(file.getParent());
-        }
-        List<Entry> entries = ranking();
         StringBuilder body = new StringBuilder();
-        for (Entry entry : entries) {
+        for (Entry entry : ranking()) {
             body.append(entry.word()).append('\t').append(entry.count()).append('\n');
         }
-        Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.writeString(tmp, body.toString(), StandardCharsets.UTF_8);
-        Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        AtomicFiles.write(file, body.toString());
+    }
+
+    private void saveHistory() throws IOException {
+        if (historyFile == null) {
+            return;
+        }
+        StringBuilder body = new StringBuilder();
+        Map<String, Deque<String>> ordered = new LinkedHashMap<>(recent);
+        ordered.forEach((user, queries) -> {
+            for (String query : queries) {
+                body.append(user).append('\t').append(query.replace('\t', ' ')).append('\n');
+            }
+        });
+        AtomicFiles.write(historyFile, body.toString());
     }
 
     public record Entry(String word, int count) {}

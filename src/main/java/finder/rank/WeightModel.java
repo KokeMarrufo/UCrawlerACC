@@ -1,5 +1,6 @@
 package finder.rank;
 
+import finder.crawl.Columns;
 import finder.crawl.Program;
 
 import java.util.ArrayList;
@@ -52,7 +53,7 @@ public final class WeightModel {
         for (int i = 0; i < list.size(); i++) {
             Program program = list.get(i);
             Double cost = parseMoney(firstYearTuition(program, used.international()));
-            Double time = parseMonths(program.getDetail("Min Time to Completion"));
+            Double time = parseMonths(program.getDetail(Columns.MIN_TIME));
             Double rate = offerRate(program);
             if (cost != null) {
                 costs[i] = cost;
@@ -112,7 +113,7 @@ public final class WeightModel {
         if (program == null) {
             return "";
         }
-        String column = international ? "Tuition International (First Year)" : "Tuition Domestic (First Year)";
+        String column = international ? Columns.TUITION_INTERNATIONAL : Columns.TUITION_DOMESTIC;
         return program.getDetail(column);
     }
 
@@ -146,8 +147,8 @@ public final class WeightModel {
         if (program == null) {
             return null;
         }
-        String offers = program.getDetail("Offers");
-        String applications = program.getDetail("Applications");
+        String offers = program.getDetail(Columns.OFFERS);
+        String applications = program.getDetail(Columns.APPLICATIONS);
         if (offers.isBlank() || applications.isBlank()) {
             return null;
         }
