@@ -84,6 +84,20 @@ class HtmlParserTest {
     }
 
     @Test
+    void statisticsSectionsAreDroppedUpToTheNextSectionOfTheSameLevel() {
+        String html = "<main><h2>Career Options</h2><p>Graduates become analysts.</p>"
+                + "<h2>Enrolment, Duration &amp; Other Stats</h2><p>These statistics show data for the program.</p>"
+                + "<h4>ENROLMENT DATA</h4><table><tr><td>Applications</td><td>730</td></tr></table>"
+                + "<h4>Disclaimer</h4><p>Admissions data refer to all applications.</p>"
+                + "<h2>Related Programs</h2><p>Master of Statistics</p></main>";
+        assertEquals("Career Options Graduates become analysts. Related Programs Master of Statistics",
+                HtmlParser.visibleText(html));
+        assertEquals("<h2>Admission requirements</h2><p>Data science background.</p>",
+                HtmlParser.withoutStatisticsSections("<h2>Admission requirements</h2><p>Data science background.</p>"),
+                "only statistics sections go");
+    }
+
+    @Test
     void nestedDocumentsAndEmptyWrappersAreRemovedFromSnapshots(@TempDir Path dir) throws Exception {
         String inner = "<html><body>".repeat(5) + "<p>Go deeper</p>" + "</body></html>".repeat(5);
         String html = "<html><head><title>Nested</title></head><body><main><div><div></div><span> </span></div>"

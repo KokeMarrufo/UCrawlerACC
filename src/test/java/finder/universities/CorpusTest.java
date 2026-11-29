@@ -35,6 +35,15 @@ class CorpusTest {
     }
 
     @Test
+    void ubcStatisticsTemplateDoesNotMakeEveryPageAboutData() {
+        long ubc = bundled.documents().stream().filter(d -> d.universityId().equals("ubc")).count();
+        long withData = bundled.documents().stream().filter(d -> d.universityId().equals("ubc"))
+                .filter(d -> finder.text.Tokens.words(d.text()).contains("data")).count();
+        assertTrue(withData < ubc / 2, "UBC pages mentioning data: " + withData + " of " + ubc);
+        assertTrue(bundled.documents().stream().noneMatch(d -> d.text().contains("These statistics show data for")));
+    }
+
+    @Test
     void bundledDataHasEveryUniversity() {
         Map<String, Integer> perUniversity = bundled.stats().stream()
                 .collect(Collectors.toMap(Corpus.UniversityStats::id, Corpus.UniversityStats::programs));

@@ -54,6 +54,15 @@ public final class HtmlParser {
                     + ">\\s*home\\s*</a>(?:(?!</\\1).){0,600}?</\\1\\s*>");
     private static final Pattern HEADING = Pattern.compile("(?is)(<h([2-6])\\b" + ATTRIBUTES + ">)(.*?)(</h\\2\\s*>)");
     private static final char SEGMENT = '\u0001';
+    /**
+     * Statistics sections ("Enrolment, Duration &amp; Other Stats" on 60 of 61 UBC pages): the same
+     * template sentences and table labels ("These statistics show data for …", "ENROLMENT DATA",
+     * "Admissions data refer to …") on every page, which made every UBC page match "data". The numbers
+     * themselves reach the catalog through the crawler, not through the page text.
+     */
+    private static final Pattern STATS_HEADING = Pattern.compile(
+            "(?is)<h([1-4])\\b" + ATTRIBUTES + ">[^<]{0,40}\\b(?:enrol?ments?|admissions?)\\b[^<]{0,60}"
+                    + "\\b(?:stats|statistics|data)\\b[^<]{0,20}</h\\1\\s*>");
 
     private HtmlParser() {}
 
@@ -173,6 +182,7 @@ public final class HtmlParser {
         text = NON_CONTENT.matcher(text).replaceAll(" ");
         text = BACK_LINK.matcher(text).replaceAll(" ");
         text = BREADCRUMB.matcher(text).replaceAll(" ");
+        text = withoutStatisticsSections(text);
         text = withoutTitlePrefix(text, pageTitle);
         text = BLOCK.matcher(text).replaceAll(String.valueOf(SEGMENT));
         text = TAG.matcher(text).replaceAll(" ");
@@ -189,6 +199,24 @@ public final class HtmlParser {
             previous = clean;
         }
         return out.toString();
+    }
+
+    /** Removes each statistics section: its heading up to the next heading of the same or a higher level. */
+    static String withoutStatisticsSections(String html) {
+        Matcher heading = STATS_HEADING.matcher(html);
+        if (!heading.find()) {
+            return html;
+        }
+        StringBuilder out = new StringBuilder(html.length());
+        int copied = 0;
+        do {
+            int level = heading.group(1).charAt(0) - '0';
+            Matcher next = Pattern.compile("(?i)<h[1-" + level + "]\\b").matcher(html);
+            int end = next.find(heading.end()) ? next.start() : html.length();
+            out.append(html, copied, heading.start()).append(' ');
+            copied = end;
+        } while (heading.find(copied));
+        return out.append(html, copied, html.length()).toString();
     }
 
     /** "Title: Section" headings become "Section" when "Title" is the page title. */
