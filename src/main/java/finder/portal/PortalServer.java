@@ -464,7 +464,7 @@ public final class PortalServer {
             throw new Web.BadRequest(404, "We could not find that program. It may have been removed in the last crawl.");
         }
         SearchDocument document = corpus.document(id);
-        String q = submitted != null ? "" : c.param("q");
+        String q = submitted != null ? submitted.getOrDefault("q", "").trim() : c.param("q");
         Map<String, Integer> termCounts = new LinkedHashMap<>();
         if (!q.isEmpty() && q.length() <= SearchService.MAX_QUERY_LENGTH) {
             for (String term : Tokens.queryTerms(q)) {

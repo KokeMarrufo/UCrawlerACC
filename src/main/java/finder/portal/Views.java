@@ -602,6 +602,7 @@ final class Views {
         }
         out.append("<form method=\"post\" action=\"/apply\" class=\"stack\" novalidate>").append(csrf(page.csrf()))
                 .append("<input type=\"hidden\" name=\"id\" value=\"").append(escape(m.program().getId())).append("\">")
+                .append(m.backQuery().isBlank() ? "" : "<input type=\"hidden\" name=\"q\" value=\"" + escape(m.backQuery()) + "\">")
                 .append(field("fullName", "Full name", "text", v.get("fullName"), e.get("fullName"), "data-validate=\"fullName\" required", null))
                 .append(field("email", "Email", "email", v.get("email"), e.get("email"), "data-validate=\"email\" required", null))
                 .append(field("phone", "Phone", "tel", v.get("phone"), e.get("phone"), "data-validate=\"phone\" placeholder=\"(519) 253-3000\" required", null))
