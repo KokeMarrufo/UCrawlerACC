@@ -144,6 +144,18 @@ public record ProgramProfile(
 
     public record Deadline(LocalDate date, String source, boolean open) {}
 
+    /**
+     * True when the catalog deadline has passed for domestic and international applicants alike, so
+     * the portal refuses new applications. A past date found only in the page text is not enough:
+     * pages often still show last year's dates, so that case is a warning, not a block.
+     */
+    public boolean closed(LocalDate today) {
+        Deadline domestic = deadline(false, today);
+        Deadline international = deadline(true, today);
+        return domestic != null && international != null && "catalog".equals(domestic.source())
+                && "catalog".equals(international.source()) && !domestic.open() && !international.open();
+    }
+
     static Level level(String name) {
         String lower = name.toLowerCase(Locale.ROOT);
         if (lower.contains("doctor") || lower.matches(".*\\bph\\.?\\s?d\\b.*") || lower.contains("dphil")

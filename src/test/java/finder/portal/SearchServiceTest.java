@@ -98,6 +98,14 @@ class SearchServiceTest {
     }
 
     @Test
+    void aProgramIsClosedOnlyWhenItsCatalogDeadlineHasPassed() {
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 11, 29);
+        assertTrue(search.corpus().profile("MG0000000002").closed(today), "catalog deadline 1 December 2025");
+        assertFalse(search.corpus().profile("UW0000000001").closed(today), "15 January 2027 is still ahead");
+        assertFalse(search.corpus().profile("MG0000000001").closed(today), "no deadline published");
+    }
+
+    @Test
     void universityFilterNarrowsResultsButFacetsCountEverySchool() {
         SearchService.Result result = search.search(new SearchService.Request("science", "mcgill", "ana",
                 SearchService.Sort.RELEVANCE, false, 1, false));

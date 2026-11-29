@@ -6,6 +6,7 @@ import finder.index.FrequencyCount;
 import finder.match.ProgramFit;
 import finder.portal.Views.Page;
 import finder.regex.PatternFinder;
+import finder.text.Tokens;
 import finder.universities.ProgramProfile;
 import finder.universities.SearchDocument;
 
@@ -153,10 +154,33 @@ final class ProgramPage {
                     .append("<a class=\"btn block\" href=\"/applications\">View my applications</a></section>");
             return out.toString();
         }
+        ProgramProfile.Deadline deadline = m.profile().deadline(false, m.today());
+        if (m.profile().closed(m.today())) {
+            out.append("<h2>Apply to this program</h2><div class=\"closednote\" role=\"alert\"><strong>Applications closed on ")
+                    .append(DAY.format(deadline.date())).append(".</strong> The university's catalog lists no later deadline. ")
+                    .append("Check the official page for the next intake.</div>");
+            if (m.errors().containsKey(ApplicationStore.FORM_ERROR)) {
+                out.append("<p class=\"form-error\" role=\"alert\">").append(escape(m.errors().get(ApplicationStore.FORM_ERROR)))
+                        .append("</p>");
+            }
+            List<String> nameWords = Tokens.queryTerms(m.program().getName());
+            String similar = String.join(" ", nameWords.subList(0, Math.min(3, nameWords.size())));
+            return out.append("<button class=\"btn primary block\" type=\"button\" disabled>Applications closed</button>")
+                    .append("<p class=\"small\"><a href=\"").append(escape("/app?q=" + encode(similar) + "&sort=fit&openOnly=on"))
+                    .append("\">Find similar programs that are still open →</a></p></section>").toString();
+        }
         Map<String, String> v = m.form();
         Map<String, String> e = m.errors();
         out.append("<h2>Apply to this program</h2><p class=\"muted small\">We check each field as you fill it in, ")
                 .append("so you can fix mistakes before you submit.</p>");
+        if (deadline != null && !deadline.open()) {
+            out.append("<div class=\"closednote soft\">The latest deadline found on the program page, ")
+                    .append(DAY.format(deadline.date())).append(", has passed. The page may be out of date: check the ")
+                    .append("official page before you apply.</div>");
+        } else if (deadline != null && ChronoUnit.DAYS.between(m.today(), deadline.date()) <= 14) {
+            out.append("<div class=\"closednote soft\">Closes soon: apply by ").append(DAY.format(deadline.date()))
+                    .append(".</div>");
+        }
         if (e.containsKey(ApplicationStore.FORM_ERROR)) {
             out.append("<p class=\"form-error\" role=\"alert\">").append(escape(e.get(ApplicationStore.FORM_ERROR))).append("</p>");
         } else if (!e.isEmpty()) {

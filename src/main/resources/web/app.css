@@ -339,3 +339,6 @@ details[open] summary { margin-bottom: .5rem; }
 .meta.fitpill { background: var(--brand-soft); color: #3730a3; font-weight: 700; }
 .rankwhy li.yes { color: var(--ok); }
 .rankwhy li.flag { color: var(--warn); }
+.closednote { background: var(--bad-soft); border: 1px solid #f3c4bf; color: #7a1f17; border-radius: 10px; padding: .65rem .8rem; margin: 0 0 .8rem; font-size: .9rem; }
+.closednote.soft { background: var(--warn-soft); border-color: #f4d9a6; color: #6b3f05; }
+.btn[disabled] { opacity: .55; cursor: not-allowed; }

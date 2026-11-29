@@ -6,6 +6,7 @@ import finder.regex.FieldValidator;
 import finder.sources.SourceRegistry;
 import finder.text.Tokens;
 import finder.universities.Corpus;
+import finder.universities.ProgramProfile;
 import finder.universities.SearchDocument;
 
 import java.io.IOException;
@@ -111,6 +112,14 @@ final class AlumniRoutes {
         Program program = search.corpus().programById(form.getOrDefault("id", ""));
         if (program == null) {
             throw new Web.BadRequest(404, "We could not find that program.");
+        }
+        ProgramProfile profile = search.corpus().profile(program.getId());
+        LocalDate today = LocalDate.now();
+        if (profile != null && profile.closed(today)) {
+            form.remove("csrf");
+            programPage(c, form, Map.of(ApplicationStore.FORM_ERROR, "Applications for this program closed on "
+                    + Views.DAY.format(profile.deadline(false, today).date()) + ". Nothing was submitted."));
+            return;
         }
         ApplicationStore.Outcome outcome = applications.submit(user.username(), program.getId(),
                 program.getUniversityId(), program.getName(), form);

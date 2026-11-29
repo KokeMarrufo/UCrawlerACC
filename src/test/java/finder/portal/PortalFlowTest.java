@@ -49,6 +49,16 @@ class PortalFlowTest {
     }
 
     private PortalServer portal(Duration idle, java.util.function.Supplier<PageFetcher> fetchers) throws IOException {
+        Path data = copyData();
+        PortalServer server = new PortalServer(new PortalServer.Config(data, data.resolve("pages"), "127.0.0.1", 0,
+                idle, Duration.ofHours(12), "Alumni#2026", "Advisor#2026", 1_000,
+                fetchers, 0, 3)).start();
+        started.add(server);
+        return server;
+    }
+
+    /** A temporary copy of the Windsor and McGill catalogs and saved pages (made once per test). */
+    private Path copyData() throws IOException {
         Path data = dir.resolve("data");
         if (Files.notExists(data)) {
             Files.createDirectories(data);
@@ -64,11 +74,7 @@ class PortalFlowTest {
                 }
             }
         }
-        PortalServer server = new PortalServer(new PortalServer.Config(data, data.resolve("pages"), "127.0.0.1", 0,
-                idle, Duration.ofHours(12), "Alumni#2026", "Advisor#2026", 1_000,
-                fetchers, 0, 3)).start();
-        started.add(server);
-        return server;
+        return data;
     }
 
     private PortalServer portal() throws IOException {
@@ -338,6 +344,36 @@ class PortalFlowTest {
         assertEquals(403, alumni.get("/api/crawl/status").statusCode());
         HttpResponse<String> validate = alumni.post("/api/validate", Map.of("field", "gpa", "value", "4.5"));
         assertTrue(validate.body().contains("4.33"), validate.body());
+    }
+
+    @Test
+    void programsWhoseDeadlineHasPassedCannotBeAppliedTo() throws Exception {
+        Path catalog = copyData().resolve("windsor_programs.csv");
+        List<List<String>> rows = new ArrayList<>(finder.crawl.CsvRows.read(catalog));
+        List<String> header = rows.get(0);
+        List<String> first = new ArrayList<>(rows.get(1));
+        first.set(header.indexOf(finder.crawl.Columns.CANADIAN_DEADLINE), "1 January 2020");
+        first.set(header.indexOf(finder.crawl.Columns.INTERNATIONAL_DEADLINE), "1 January 2020");
+        rows.set(1, first);
+        StringBuilder csv = new StringBuilder();
+        for (List<String> row : rows) {
+            csv.append(String.join(",", row.stream().map(finder.crawl.CsvRows::quote).toList())).append('\n');
+        }
+        Files.writeString(catalog, csv);
+        String closed = first.get(header.indexOf(finder.crawl.Columns.PROGRAM_ID));
+
+        PortalServer server = portal();
+        assertTrue(server.search().corpus().profile(closed).closed(LocalDate.now()));
+        Browser ana = new Browser(server);
+        ana.signIn("alumni", "Alumni#2026");
+        HttpResponse<String> page = ana.get("/program?id=" + closed);
+        assertTrue(page.body().contains("Applications closed on"));
+        assertTrue(page.body().contains("disabled>Applications closed</button>"));
+        assertFalse(page.body().contains("action=\"/apply\""), "no form to submit");
+        HttpResponse<String> forced = ana.post("/apply", applicationForm(closed));
+        assertEquals(422, forced.statusCode(), "the server refuses it too");
+        assertTrue(forced.body().contains("Nothing was submitted."));
+        assertTrue(server.applications().all().isEmpty());
     }
 
     @Test
