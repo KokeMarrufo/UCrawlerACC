@@ -253,6 +253,10 @@ class PortalFlowTest {
         HttpResponse<String> badBudget = ana.get("/app?q=data&maxTuition=lots");
         assertEquals(200, badBudget.statusCode());
         assertTrue(badBudget.body().contains("aria-invalid=\"true\""), "a bad budget is shown on its field");
+        HttpResponse<String> abc = ana.get("/app?q=data&sort=fit&maxTuition=abc");
+        assertFalse(abc.body().contains("≤ abc"), "a bad budget is never echoed as if it were an amount");
+        assertTrue(abc.body().contains("Filters not applied:"), "the page says why the budget was ignored");
+        assertTrue(abc.body().contains("budget ignored (not an amount)"));
 
         assertEquals(403, ana.get("/admin").statusCode(), "alumni cannot open the advisor desk");
 

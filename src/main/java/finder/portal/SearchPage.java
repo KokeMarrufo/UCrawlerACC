@@ -183,6 +183,11 @@ final class SearchPage {
                     .append(escape(encode(r.correction().query()))).append("\"><strong>")
                     .append(escape(r.correction().query())).append("</strong></a>?</div>");
         }
+        if (!m.filterErrors().isEmpty()) {
+            out.append("<p class=\"fielderror-summary small\" role=\"alert\"><strong>Filters not applied:</strong> ");
+            m.filterErrors().values().forEach(error -> out.append(escape(error)).append(' '));
+            out.append("</p>");
+        }
         if (r.fit() != null) {
             out.append(fitSummary(m, r));
         }
@@ -451,7 +456,9 @@ final class SearchPage {
         List<String> parts = new ArrayList<>();
         if (v.containsKey("maxTuition")) {
             Double budget = FieldValidator.parseMoneyInput(v.get("maxTuition"));
-            parts.add("≤ " + (budget == null ? v.get("maxTuition") : ProgramFit.money(budget))
+            // Never echo what was typed as if it were an amount ("≤ abc"): a bad budget is named as ignored.
+            parts.add(budget == null || budget <= 0 ? "budget ignored (not an amount)"
+                    : "≤ " + ProgramFit.money(budget)
                     + ("international".equals(v.get("residency")) ? " international" : " domestic"));
         }
         if (v.containsKey("level")) {
