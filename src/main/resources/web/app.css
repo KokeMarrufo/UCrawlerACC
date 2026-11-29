@@ -252,6 +252,9 @@ details[open] summary { margin-bottom: .5rem; }
 .found { list-style: none; padding: 0; margin: 0 0 .5rem; }
 .found li { padding: .45rem .7rem; border-left: 3px solid var(--brand-2); background: #fafbff; border-radius: 0 8px 8px 0; margin-bottom: .4rem; }
 .found li small { display: block; color: var(--muted); }
+.found li.past { border-left-color: #c4c8d4; background: #f6f7f9; }
+.found li.past strong { color: var(--muted); text-decoration: line-through; }
+.found .pill { margin-left: .35rem; padding: .05rem .5rem; font-size: .7rem; text-transform: none; }
 .links { margin: 0; padding-left: 1.1rem; font-size: .86rem; overflow-wrap: anywhere; }
 .yourwords { margin-bottom: .7rem; padding: .6rem .8rem; background: #fffcea; border-radius: 10px; font-size: .9rem; }
 .how { display: inline-block; margin-left: .35rem; font-size: .7rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line);

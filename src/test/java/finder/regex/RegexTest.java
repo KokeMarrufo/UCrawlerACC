@@ -163,12 +163,12 @@ class RegexTest {
         PatternFinder.Facts facts = PatternFinder.extractFacts(PAGE);
         assertEquals(List.of(LocalDate.of(2027, 1, 15), LocalDate.of(2026, 12, 1)),
                 facts.deadlines().stream().map(PatternFinder.Dated::date).toList());
-        assertTrue(facts.amounts().containsAll(List.of("$7,500.00", "CA$22,500")));
+        assertTrue(facts.amountTexts().containsAll(List.of("$7,500.00", "CA$22,500")));
         assertEquals(List.of("grad.glacier@example.ca"), facts.emails());
         assertEquals(List.of("(519) 253-3000 ext. 2101"), facts.phones());
         assertEquals(List.of("https://example.ca/glaciology/apply"), facts.urls());
         assertEquals(List.of("Minimum GPA 3.30", "IELTS 6.5", "TOEFL IBT 92"), facts.requirements());
-        assertTrue(facts.dates().contains("September 2027"));
+        assertTrue(facts.dateTexts().contains("September 2027"));
         assertFalse(facts.isEmpty());
     }
 
@@ -207,7 +207,28 @@ class RegexTest {
         PatternFinder.Facts facts = PatternFinder.extractFacts(
                 "Email grad@example.ca. Questions: grad@example.ca. Fee $100. Fee $100.");
         assertEquals(List.of("grad@example.ca"), facts.emails());
-        assertEquals(List.of("$100"), facts.amounts());
+        assertEquals(List.of("$100"), facts.amountTexts());
         assertEquals(2, facts.total());
+    }
+
+    @Test
+    void socialMediaLinksAreNotFacts() {
+        PatternFinder.Facts facts = PatternFinder.extractFacts("Follow https://www.facebook.com/uwindsor "
+                + "https://twitter.com/uwindsor https://x.com/ubc https://www.linkedin.com/school/ubc "
+                + "https://youtu.be/abc https://www.instagram.com/ubc and apply at https://grad.ubc.ca/apply. "
+                + "Not social: https://xenon.example.com/x https://boxed.com/");
+        assertEquals(List.of("https://grad.ubc.ca/apply", "https://xenon.example.com/x", "https://boxed.com/"), facts.urls());
+    }
+
+    @Test
+    void feesKeepTheirContextAndPastDatesAreMarked() {
+        PatternFinder.Facts facts = PatternFinder.extractFacts(PAGE);
+        PatternFinder.Dated fee = facts.amounts().get(0);
+        assertEquals("$7,500.00", fee.text());
+        assertTrue(fee.snippet().contains("Tuition is $7,500.00 per term"), fee.snippet());
+        PatternFinder.Dated december = facts.dates().stream().filter(d -> d.text().equals("December 1, 2026")).findFirst().orElseThrow();
+        assertTrue(december.pastOn(LocalDate.of(2026, 12, 2)));
+        assertFalse(december.pastOn(LocalDate.of(2026, 12, 1)), "the deadline day itself is not past");
+        assertFalse(fee.pastOn(LocalDate.of(2030, 1, 1)), "amounts are never past");
     }
 }

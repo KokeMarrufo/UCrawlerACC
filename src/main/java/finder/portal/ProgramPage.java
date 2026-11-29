@@ -71,17 +71,10 @@ final class ProgramPage {
         if (f.isEmpty()) {
             out.append("<p class=\"muted\">The page text does not mention dates, fees or contacts.</p>");
         } else {
-            if (!f.deadlines().isEmpty()) {
-                out.append("<h3>Deadlines</h3><ul class=\"found\">");
-                for (PatternFinder.Dated d : f.deadlines()) {
-                    out.append("<li><strong>").append(escape(d.text())).append("</strong><small>")
-                            .append(escape(d.snippet())).append("</small></li>");
-                }
-                out.append("</ul>");
-            }
+            contextList(out, "Deadlines", f.deadlines(), m.today(), false);
             foundChips(out, "Admission requirements", f.requirements(), null);
-            foundChips(out, "Fees mentioned", f.amounts(), null);
-            foundChips(out, "Other dates", f.dates(), null);
+            contextList(out, "Fees mentioned", f.amounts(), m.today(), false);
+            contextList(out, "Other dates", f.dates(), m.today(), true);
             foundChips(out, "Email the program", f.emails(), "mailto:");
             foundChips(out, "Call", f.phones(), "tel:");
             if (!f.urls().isEmpty()) {
@@ -214,6 +207,37 @@ final class ProgramPage {
                 .append(badStatement ? escape(e.get("statement")) : "").append("</small></div>")
                 .append("<button class=\"btn primary block\" type=\"submit\">Submit application</button></form></section>");
         return out.toString();
+    }
+
+    /**
+     * Values with the words around them. Past dates are labelled, or left out with a count when
+     * {@code hidePast} is set (old intake dates on a page are noise, an old deadline is a warning).
+     */
+    private static void contextList(StringBuilder out, String title, List<PatternFinder.Dated> values, LocalDate today,
+                                    boolean hidePast) {
+        int hidden = 0;
+        StringBuilder items = new StringBuilder();
+        for (PatternFinder.Dated d : values) {
+            boolean past = d.pastOn(today);
+            if (past && hidePast) {
+                hidden++;
+                continue;
+            }
+            items.append("<li").append(past ? " class=\"past\"" : "").append("><strong>").append(escape(d.text()))
+                    .append("</strong>").append(past ? " <span class=\"pill muted\">past</span>" : "")
+                    .append("<small>").append(escape(d.snippet())).append("</small></li>");
+        }
+        if (items.isEmpty() && hidden == 0) {
+            return;
+        }
+        out.append("<h3>").append(title).append("</h3>");
+        if (!items.isEmpty()) {
+            out.append("<ul class=\"found\">").append(items).append("</ul>");
+        }
+        if (hidden > 0) {
+            out.append("<p class=\"muted small\">").append(hidden).append(hidden == 1 ? " date" : " dates")
+                    .append(" already past not shown.</p>");
+        }
     }
 
     private static void foundChips(StringBuilder out, String title, List<String> values, String scheme) {

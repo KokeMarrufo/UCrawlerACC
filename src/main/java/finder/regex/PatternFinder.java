@@ -14,8 +14,10 @@ import java.util.regex.Pattern;
  * Finding patterns with regular expressions.
  *
  * <p>{@link #extractFacts} pulls structured facts out of a crawled program page: application
- * deadlines, other dates, dollar amounts, contact emails and phone numbers, links, and admission
- * requirements (minimum GPA, IELTS/TOEFL scores). Program pages list them under "From the official
+ * deadlines, other dates, dollar amounts (each with the words around it, so "$125" reads as an
+ * application fee rather than a bare number), contact emails and phone numbers, links (not the
+ * university's social media accounts), and admission requirements (minimum GPA, IELTS/TOEFL
+ * scores). Dates keep their parsed value so the page can mark the ones already past. Program pages list them under "From the official
  * page", result cards show the requirements, and the deadline feeds the result card, the program
  * facts and the "Fits my budget" filters when a catalog has no deadline column.
  */
@@ -37,6 +39,9 @@ public final class PatternFinder {
     public static final Pattern PHONE = Pattern.compile(
             "(?<![\\d-])(?:\\+?1[ .-]?)?\\(?[2-9]\\d{2}\\)?[ .-]\\d{3}[ .-]\\d{4}(?:\\s*(?:ext\\.?|x)\\s*\\d{1,5})?(?![\\d-])");
     public static final Pattern URL = Pattern.compile("https?://[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(?:/[^\\s<>\"'),]*)?");
+    /** Social media accounts every page of a site links to; they say nothing about the program. */
+    public static final Pattern SOCIAL = Pattern.compile(
+            "(?i)^https?://(?:[a-z0-9-]+\\.)*(?:facebook|fb|linkedin|twitter|x|youtube|youtu|instagram|tiktok|flickr|pinterest|threads)\\.(?:com|be|net)(?:/|$)");
     public static final Pattern GPA_REQUIREMENT = Pattern.compile(
             "(?i)(?:minimum|min\\.|at least|an?)\\s+(?:cumulative\\s+|overall\\s+)?(?:GPA|CGPA|grade point average)\\s+(?:of\\s+)?(\\d\\.\\d{1,2})"
                     + "|(?i)(\\d\\.\\d{1,2})\\s*(?:/|out of)\\s*4\\.[03]");
@@ -51,11 +56,11 @@ public final class PatternFinder {
         String source = text == null ? "" : text;
         return new Facts(
                 deadlines(source),
-                distinct(DATE, source, 8),
-                distinct(MONEY, source, 8),
+                inContext(DATE, source, 8, true),
+                inContext(MONEY, source, 8, false),
                 distinct(EMAIL, source, 5),
                 distinct(PHONE, source, 5),
-                distinct(URL, source, 6),
+                links(source, 6),
                 requirements(source));
     }
 
@@ -150,6 +155,32 @@ public final class PatternFinder {
         return out;
     }
 
+    /** Each distinct match once, with the sentence fragment around its first occurrence. */
+    private static List<Dated> inContext(Pattern pattern, String text, int limit, boolean dates) {
+        List<Dated> out = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        Matcher matcher = pattern.matcher(text);
+        while (matcher.find() && out.size() < limit) {
+            String value = matcher.group().trim().replaceAll("[.,;:]+$", "");
+            if (seen.add(value)) {
+                out.add(new Dated(value, dates ? parseDate(value) : null, snippet(text, matcher.start(), matcher.end())));
+            }
+        }
+        return out;
+    }
+
+    private static List<String> links(String text, int limit) {
+        Set<String> found = new LinkedHashSet<>();
+        Matcher matcher = URL.matcher(text);
+        while (matcher.find() && found.size() < limit) {
+            String url = matcher.group().trim().replaceAll("[.,;:]+$", "");
+            if (!SOCIAL.matcher(url).find()) {
+                found.add(url);
+            }
+        }
+        return new ArrayList<>(found);
+    }
+
     private static List<String> distinct(Pattern pattern, String text, int limit) {
         Set<String> found = new LinkedHashSet<>();
         Matcher matcher = pattern.matcher(text);
@@ -172,12 +203,17 @@ public final class PatternFinder {
         return piece;
     }
 
-    public record Dated(String text, LocalDate date, String snippet) {}
+    /** A value found in the text, its parsed date (null when it is not a date) and where it came from. */
+    public record Dated(String text, LocalDate date, String snippet) {
+        public boolean pastOn(LocalDate today) {
+            return date != null && date.isBefore(today);
+        }
+    }
 
     public record Facts(
             List<Dated> deadlines,
-            List<String> dates,
-            List<String> amounts,
+            List<Dated> dates,
+            List<Dated> amounts,
             List<String> emails,
             List<String> phones,
             List<String> urls,
@@ -186,6 +222,14 @@ public final class PatternFinder {
         public boolean isEmpty() {
             return deadlines.isEmpty() && dates.isEmpty() && amounts.isEmpty() && emails.isEmpty()
                     && phones.isEmpty() && urls.isEmpty() && requirements.isEmpty();
+        }
+
+        public List<String> dateTexts() {
+            return dates.stream().map(Dated::text).toList();
+        }
+
+        public List<String> amountTexts() {
+            return amounts.stream().map(Dated::text).toList();
         }
 
         public int total() {
