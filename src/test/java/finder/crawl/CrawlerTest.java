@@ -14,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -159,6 +160,9 @@ class CrawlerTest {
             Response response = handler.handle();
             byte[] body = response.body().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", response.type());
+            if (response.location() != null) {
+                exchange.getResponseHeaders().set("Location", response.location());
+            }
             exchange.sendResponseHeaders(response.status(), body.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(body);
@@ -172,7 +176,15 @@ class CrawlerTest {
         Response handle();
     }
 
-    record Response(int status, String type, String body) {}
+    record Response(int status, String type, String body, String location) {
+        Response(int status, String type, String body) {
+            this(status, type, body, null);
+        }
+
+        static Response redirect(String location) {
+            return new Response(301, "text/html", "<h1>Moved Permanently</h1>", location);
+        }
+    }
 
     private static HttpPageFetcher fastFetcher() {
         return new HttpPageFetcher(Duration.ofSeconds(2), Duration.ofSeconds(4), 3, 5);
@@ -208,6 +220,38 @@ class CrawlerTest {
         assertEquals("HTTP 500 after 3 attempt(s)", down.error());
         assertEquals("URL has no host", fetcher.fetch("file:///etc/passwd").error());
         assertEquals("malformed URL", fetcher.fetch("http://bad host/").error());
+    }
+
+    @Test
+    void fetcherFollowsRedirectsAndNeverSavesTheRedirectPage() throws Exception {
+        String base = serve(Map.of(
+                "/old", () -> Response.redirect("/new"),
+                "/new", () -> new Response(200, "text/html", "<h1>Program</h1>"),
+                "/loop", () -> Response.redirect("/loop"),
+                "/nowhere", () -> new Response(302, "text/html", "moved", null),
+                "/ftp", () -> Response.redirect("ftp://files.example/program")));
+        HttpPageFetcher fetcher = fastFetcher();
+
+        PageFetcher.FetchResult moved = fetcher.fetch(base + "/old");
+        assertTrue(moved.ok(), moved.error());
+        assertEquals("<h1>Program</h1>", moved.body());
+        assertEquals(base + "/new", moved.finalUrl());
+        assertEquals(1, moved.attempts());
+
+        assertEquals("more than 5 redirects", fetcher.fetch(base + "/loop").error());
+        assertFalse(fetcher.fetch(base + "/nowhere").ok());
+        assertTrue(fetcher.fetch(base + "/ftp").error().contains("without a usable Location"));
+    }
+
+    @Test
+    void redirectsStayOnHttpsForTheSameHost() {
+        URI page = URI.create("https://www.ualberta.ca/en/graduate-programs/a.html");
+        assertEquals("https://www.ualberta.ca/en/graduate-programs/b.html",
+                HttpPageFetcher.redirectTarget(page, "http://www.ualberta.ca/en/graduate-programs/b.html").toString());
+        assertEquals("https://www.ualberta.ca/en/c.html", HttpPageFetcher.redirectTarget(page, "../c.html").toString());
+        assertEquals("http://other.example/x", HttpPageFetcher.redirectTarget(page, "http://other.example/x").toString());
+        assertNull(HttpPageFetcher.redirectTarget(page, ""));
+        assertNull(HttpPageFetcher.redirectTarget(page, "mailto:grad@ualberta.ca"));
     }
 
     // ---------------------------------------------------------------- CSV safety

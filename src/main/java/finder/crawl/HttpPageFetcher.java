@@ -18,6 +18,8 @@ import java.util.Locale;
  *   <li>Connect and request timeouts, so a hung server cannot stall the crawl.</li>
  *   <li>Retries with exponential backoff on network errors, timeouts, 429 and 5xx.
  *       Other 4xx responses are final: retrying a 404 never helps.</li>
+ *   <li>Redirects are followed here, at most five, and only a 2xx answer is a page, so a
+ *       "301 Moved Permanently" body is never saved as program text.</li>
  *   <li>Only HTML is accepted, and bodies are capped, so a PDF or a huge file is skipped.</li>
  * </ul>
  */
@@ -30,6 +32,7 @@ public final class HttpPageFetcher implements PageFetcher {
     public static final String DEFAULT_USER_AGENT =
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
     private static final int MAX_BYTES = 4_000_000;
+    private static final int MAX_REDIRECTS = 5;
 
     private final HttpClient client;
     private final Duration requestTimeout;
@@ -43,7 +46,7 @@ public final class HttpPageFetcher implements PageFetcher {
     public HttpPageFetcher(Duration connectTimeout, Duration requestTimeout, int maxAttempts, long backoffMillis) {
         this.client = HttpClient.newBuilder()
                 .connectTimeout(connectTimeout)
-                .followRedirects(HttpClient.Redirect.NORMAL)
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
         this.requestTimeout = requestTimeout;
         this.maxAttempts = Math.max(1, maxAttempts);
@@ -63,6 +66,7 @@ public final class HttpPageFetcher implements PageFetcher {
         }
         String lastError = "failed";
         int lastStatus = 0;
+        int redirects = 0;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             if (attempt > 1) {
                 Thread.sleep(backoffMillis * (1L << (attempt - 2)));
@@ -82,7 +86,19 @@ public final class HttpPageFetcher implements PageFetcher {
                         lastError = "HTTP " + lastStatus;
                         continue;
                     }
-                    if (lastStatus >= 400) {
+                    if (lastStatus >= 300 && lastStatus < 400) {
+                        URI next = redirectTarget(uri, response.headers().firstValue("Location").orElse(""));
+                        if (next == null) {
+                            return FetchResult.failed(url, lastStatus, "HTTP " + lastStatus + " without a usable Location", attempt);
+                        }
+                        if (++redirects > MAX_REDIRECTS) {
+                            return FetchResult.failed(url, lastStatus, "more than " + MAX_REDIRECTS + " redirects", attempt);
+                        }
+                        uri = next;
+                        attempt--;
+                        continue;
+                    }
+                    if (lastStatus < 200 || lastStatus >= 300) {
                         return FetchResult.failed(url, lastStatus, "HTTP " + lastStatus, attempt);
                     }
                     String type = response.headers().firstValue("Content-Type").orElse("text/html").toLowerCase(Locale.ROOT);
@@ -105,5 +121,30 @@ public final class HttpPageFetcher implements PageFetcher {
             }
         }
         return FetchResult.failed(url, lastStatus, lastError + " after " + maxAttempts + " attempt(s)", maxAttempts);
+    }
+
+    /**
+     * The next URL of a redirect, resolved against the current one. A same-host move from https to
+     * plain http is kept on https: the JDK client refuses that downgrade, and the sites that send it
+     * serve the same page over https.
+     */
+    static URI redirectTarget(URI current, String location) {
+        if (location == null || location.isBlank()) {
+            return null;
+        }
+        try {
+            URI next = current.resolve(location.trim());
+            String scheme = next.getScheme() == null ? "" : next.getScheme().toLowerCase(Locale.ROOT);
+            if (!scheme.equals("http") && !scheme.equals("https")) {
+                return null;
+            }
+            if (scheme.equals("http") && "https".equalsIgnoreCase(current.getScheme())
+                    && next.getHost() != null && next.getHost().equalsIgnoreCase(current.getHost())) {
+                next = URI.create("https" + next.toString().substring(scheme.length()));
+            }
+            return next.getHost() == null ? null : next;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 }
