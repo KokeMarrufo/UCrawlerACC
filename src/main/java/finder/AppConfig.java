@@ -17,7 +17,8 @@ import java.nio.file.Path;
  * demo alumni password finder.demoPassword      FINDER_DEMO_PASSWORD       Alumni#2026
  * crawl delay (ms)     finder.crawlDelay        FINDER_CRAWL_DELAY_MS      700
  * crawl page limit     finder.maxPages          FINDER_MAX_PAGES           400
- * ChromeDriver (UBC)   webdriver.chrome.driver  CHROMEDRIVER / CHROME_DRIVER_PATH  (none)
+ * ChromeDriver (UBC)   webdriver.chrome.driver  CHROMEDRIVER / CHROME_DRIVER_PATH  Selenium Manager if Chrome is installed
+ * Selenium Manager     finder.seleniumManager   FINDER_SELENIUM_MANAGER    true
  * </pre>
  */
 public final class AppConfig {

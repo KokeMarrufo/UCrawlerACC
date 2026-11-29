@@ -9,6 +9,7 @@ import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.WindowType;
+import finder.crawl.DriverConfig;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
 import org.openqa.selenium.support.ui.ExpectedConditions;
@@ -58,7 +59,12 @@ public class UbcSeleniumCrawler {
      */
     public static List<Program> crawl(String driverPath, boolean headless, Path pagesDir,
                                       CrawlReport report, Consumer<String> log) {
-        System.setProperty("webdriver.chrome.driver", driverPath);
+        if (DriverConfig.usesSeleniumManager(driverPath)) {
+            // No driver path configured: Selenium Manager finds (or downloads) the driver matching Chrome.
+            log.accept("UBC: no ChromeDriver path configured, Selenium Manager will provide one.");
+        } else {
+            System.setProperty("webdriver.chrome.driver", driverPath);
+        }
         List<Program> programs = new ArrayList<>(); //an empty list that collects every program from all faculties
         WebDriver driver = null;
         try {

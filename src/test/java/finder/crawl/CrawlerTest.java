@@ -297,6 +297,15 @@ class CrawlerTest {
         assertNull(DriverConfig.resolveValue(null, " ", null));
     }
 
+    @Test
+    void withoutADriverPathChromeMeansSeleniumManagerAndNoChromeMeansTheHttpFallback() {
+        assertEquals("/opt/a", DriverConfig.resolveValue("/opt/a", null, null, true), "an explicit path still wins");
+        assertEquals(DriverConfig.SELENIUM_MANAGER, DriverConfig.resolveValue(null, "", null, true));
+        assertTrue(DriverConfig.usesSeleniumManager(DriverConfig.resolveValue(null, null, null, true)));
+        assertNull(DriverConfig.resolveValue(null, null, null, false), "no Chrome: UBC keeps the HTTP listing crawl");
+        assertFalse(DriverConfig.usesSeleniumManager("/opt/a"));
+    }
+
     // ---------------------------------------------------------------- per-university pipeline
 
     @Test

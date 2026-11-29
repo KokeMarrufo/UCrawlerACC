@@ -62,7 +62,8 @@ Each setting is read from a `-D` system property, then an environment variable, 
 | Demo alumni password | `finder.demoPassword` | `FINDER_DEMO_PASSWORD` | `Alumni#2026` |
 | Delay between page requests (ms) | `finder.crawlDelay` | `FINDER_CRAWL_DELAY_MS` | `700` |
 | Pages per crawl | `finder.maxPages` | `FINDER_MAX_PAGES` | `400` |
-| ChromeDriver (UBC listing only) | `webdriver.chrome.driver` | `CHROMEDRIVER` or `CHROME_DRIVER_PATH` | none |
+| ChromeDriver (UBC listing only) | `webdriver.chrome.driver` | `CHROMEDRIVER` or `CHROME_DRIVER_PATH` | Selenium Manager when Chrome is installed |
+| Let Selenium Manager supply the driver | `finder.seleniumManager` | `FINDER_SELENIUM_MANAGER` | `true` |
 
 Example: `mvn -q compile exec:java -Dportal.port=9000`.
 
@@ -79,8 +80,27 @@ mvn -q compile exec:java -Dexec.mainClass=finder.analysis.IndexBenchmark
 
 - A refresh fetches each program page again (plain HTTP with timeouts, retries and a size cap), parses it, and saves a compact snapshot under `data/pages/<university>/`. If a page fails, its old snapshot is kept. The catalog CSV is replaced atomically and never with an empty file.
 - `--discover` also walks the university's program listing (breadth-first, same host and path prefix only) to add new programs. Existing rows are never dropped.
-- Known limitation: the UBC listing needs a browser (Selenium and ChromeDriver), and the Alberta and McGill listings are built with JavaScript, so `--discover` cannot read them. Their program lists come from the group's combined export in `data/import/`. Refreshing program pages works for all five universities without a browser.
+- Known limitation: the UBC listing needs a browser (see [UBC listing with Selenium](#ubc-listing-with-selenium)), and the Alberta and McGill listings are built with JavaScript, so `--discover` cannot read them. Their program lists come from the group's combined export in `data/import/`. Refreshing program pages works for all five universities without a browser.
 - `IndexBenchmark` times a full scan against an index lookup. It is a measurement for the report and is not part of the portal.
+
+## UBC listing with Selenium
+
+UBC's program list is a filtered, paginated table, so `ubc --discover` drives a real Chrome with Selenium (`finder.sources.ubc.UbcSeleniumCrawler`): it types the keyword, picks each faculty and degree level from the dropdowns, pages through the results and saves each program page. How it gets a driver (`finder.crawl.DriverConfig`):
+
+1. A driver path you set wins: `-Dwebdriver.chrome.driver=/path/to/chromedriver`, or `CHROMEDRIVER`, or `CHROME_DRIVER_PATH`.
+2. With no path, if Google Chrome or Chromium is installed (on the `PATH`, in the usual macOS/Windows location, or in `CHROME_BIN`), Selenium Manager, built into Selenium 4.6 and later (this build uses 4.27), finds or downloads the matching ChromeDriver by itself. You install nothing else. It needs internet access the first time; the driver is cached in `~/.cache/selenium` after that.
+3. With neither, the UBC source falls back to the plain HTTP crawl of the listing page. That finds the program links but not the fields that only appear after filtering. The advisor desk names the mode in use next to UBC.
+
+`-Dfinder.seleniumManager=false` (or `FINDER_SELENIUM_MANAGER=false`) skips step 2, for example to test the HTTP fallback on a machine that has Chrome. The window runs headless; add `-Dfinder.headless=false` to watch it.
+
+**Optional demo step** (needs Chrome and internet, about five minutes for the filtered listing and the ~90 program pages; it writes to a copy of the data so the bundled catalog stays as submitted):
+
+```bash
+cp -r data /tmp/ubc-demo
+mvn -q compile exec:java -Dfinder.data=/tmp/ubc-demo -Dexec.mainClass=finder.sources.CrawlMain -Dexec.args="ubc --discover --max-pages 5"
+```
+
+The first line of output says `Selenium crawler with faculty and degree filters (driver from Selenium Manager)`; the summary lists the programs the filtered listing found.
 
 ## Data
 
