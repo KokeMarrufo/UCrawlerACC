@@ -1,0 +1,209 @@
+package finder.portal;
+
+import finder.crawl.Columns;
+import finder.crawl.Program;
+import finder.index.FrequencyCount;
+import finder.match.ProgramFit;
+import finder.portal.Views.Page;
+import finder.regex.PatternFinder;
+import finder.universities.ProgramProfile;
+import finder.universities.SearchDocument;
+
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import static finder.portal.Views.*;
+import static finder.portal.Web.encode;
+import static finder.portal.Web.escape;
+
+/** One program: key facts, what the official page says, and the application panel. */
+final class ProgramPage {
+    private ProgramPage() {}
+
+    record Model(Program program, SearchDocument document, ProgramProfile profile, String universityName,
+                 PatternFinder.Facts facts, List<FrequencyCount.WordCount> topWords,
+                 ApplicationStore.Application existing, Map<String, String> form,
+                 Map<String, String> errors, Map<String, Integer> termCounts, String backQuery, List<String> startTerms,
+                 LocalDate today){}
+
+    static String render(Page page, Model m) {
+        Program p = m.program();
+        ProgramProfile profile = m.profile();
+        StringBuilder out = new StringBuilder();
+        out.append("<nav class=\"crumbs\"><a href=\"").append(m.backQuery().isBlank() ? "/app"
+                        : escape("/app?q=" + encode(m.backQuery()))).append("\">← ")
+                .append(m.backQuery().isBlank() ? "Search" : "Results for “" + escape(m.backQuery()) + "”")
+                .append("</a></nav>");
+        out.append("<header class=\"programhead\"><span class=\"uni-badge u-").append(escape(p.getUniversityId())).append("\">")
+                .append(escape(m.universityName())).append("</span><h1>").append(escape(p.getName())).append("</h1><p class=\"unit\">")
+                .append(escape(p.getFaculty())).append("</p><p><a class=\"btn ghost small\" href=\"").append(escape(safeUrl(p.getUrl())))
+                .append("\" target=\"_blank\" rel=\"noopener noreferrer\">Official program page ↗</a></p></header>");
+        out.append("<div class=\"programgrid\"><div class=\"col-main\">");
+
+        out.append("<section class=\"card\"><h2>Key facts</h2><dl class=\"facts\">");
+        fact(out, "Level", profile.level().label());
+        fact(out, "Format", profile.format().label());
+        fact(out, "Delivery", profile.delivery() == ProgramProfile.Delivery.UNKNOWN ? "Not published"
+                : orDash(p.getDetail(Columns.MODE_OF_DELIVERY)));
+        fact(out, "Tuition (domestic)", profile.tuitionDomestic() == null ? "Not published" : ProgramFit.money(profile.tuitionDomestic()) + " per year");
+        fact(out, "Tuition (international)", profile.tuitionInternational() == null ? "Not published" : ProgramFit.money(profile.tuitionInternational()) + " per year");
+        ProgramProfile.Deadline deadline = profile.deadline(false, m.today());
+        fact(out, "Application deadline", deadline == null ? "Not published" : DAY.format(deadline.date())
+                + (deadline.open() ? " · " + ChronoUnit.DAYS.between(m.today(), deadline.date()) + " days left" : " · passed")
+                + " (" + deadline.source() + ")");
+        fact(out, "Minimum time", orDash(p.getDetail(Columns.MIN_TIME)));
+        if (profile.offerRate() != null) {
+            fact(out, "Offer rate", String.format(Locale.US, "%.0f%% (%s offers / %s applications)", profile.offerRate() * 100,
+                    p.getDetail(Columns.OFFERS), p.getDetail(Columns.APPLICATIONS)));
+        }
+        fact(out, "Components", orDash(firstNonBlank(p.getDetail(Columns.PROGRAM_COMPONENTS), p.getDetail(Columns.PROGRAM_TYPE))));
+        fact(out, "Program id", p.getId());
+        out.append("</dl></section>");
+
+        PatternFinder.Facts f = m.facts();
+        out.append("<section class=\"card\"><h2>From the official page <span class=\"how\" tabindex=\"0\" title=\"")
+                .append("Read automatically from the saved page text by matching date, money, email, phone and test-score patterns. ")
+                .append("Check the official page before you rely on them.\">how?</span></h2>");
+        if (f.isEmpty()) {
+            out.append("<p class=\"muted\">The page text does not mention dates, fees or contacts.</p>");
+        } else {
+            if (!f.deadlines().isEmpty()) {
+                out.append("<h3>Deadlines</h3><ul class=\"found\">");
+                for (PatternFinder.Dated d : f.deadlines()) {
+                    out.append("<li><strong>").append(escape(d.text())).append("</strong><small>")
+                            .append(escape(d.snippet())).append("</small></li>");
+                }
+                out.append("</ul>");
+            }
+            foundChips(out, "Admission requirements", f.requirements(), null);
+            foundChips(out, "Fees mentioned", f.amounts(), null);
+            foundChips(out, "Other dates", f.dates(), null);
+            foundChips(out, "Email the program", f.emails(), "mailto:");
+            foundChips(out, "Call", f.phones(), "tel:");
+            if (!f.urls().isEmpty()) {
+                out.append("<h3>Links</h3><ul class=\"links\">");
+                for (String url : f.urls()) {
+                    out.append("<li><a href=\"").append(escape(safeUrl(url))).append("\" rel=\"noopener noreferrer\" target=\"_blank\">")
+                            .append(escape(url)).append("</a></li>");
+                }
+                out.append("</ul>");
+            }
+        }
+        out.append("</section>");
+
+        out.append("<section class=\"card\"><h2>What this page talks about</h2>");
+        if (!m.termCounts().isEmpty()) {
+            out.append("<p class=\"yourwords\">Your search “").append(escape(m.backQuery())).append("” on this page: ");
+            m.termCounts().forEach((term, n) -> out.append("<span class=\"count").append(n == 0 ? " zero" : "").append("\">")
+                    .append(escape(term)).append(" <b>×").append(n).append("</b></span> "));
+            out.append("</p>");
+        }
+        if (m.topWords().isEmpty()) {
+            out.append("<p class=\"muted\">The page has too little text to summarise.</p>");
+        } else {
+            out.append("<p class=\"muted small\">Most mentioned topics. Pick one to find similar programs.</p><div class=\"chips\">");
+            for (FrequencyCount.WordCount wc : m.topWords()) {
+                out.append("<a class=\"chip soft\" href=\"/app?q=").append(escape(encode(wc.word())))
+                        .append("\" title=\"Mentioned ").append(wc.count()).append(" times on this page\">")
+                        .append(escape(wc.word())).append(" <b>").append(wc.count()).append("</b></a>");
+            }
+            out.append("</div>");
+        }
+        out.append("</section>");
+
+        SearchDocument doc = m.document();
+        out.append("<section class=\"card provenance\"><h2>Where this comes from</h2><dl class=\"facts\">");
+        fact(out, "Text source", doc.source().label());
+        fact(out, "Page", doc.url());
+        if (!doc.snapshot().isBlank()) {
+            fact(out, "Saved snapshot", "data/pages/" + doc.snapshot());
+        }
+        if (!doc.fetchedAt().isBlank()) {
+            fact(out, "Fetched", doc.fetchedAt());
+        }
+        out.append("</dl></section></div>");
+
+        out.append("<aside class=\"col-side\">");
+        out.append(applyPanel(page, m));
+        out.append("</aside></div>");
+        return layout(page, out.toString());
+    }
+
+    private static String applyPanel(Page page, Model m) {
+        StringBuilder out = new StringBuilder("<section class=\"card apply\" id=\"apply\">");
+        if (page.user().isAdmin()) {
+            return out.append("<h2>Applications</h2><p class=\"muted\">Advisors review applications on the ")
+                    .append("<a href=\"/admin\">advisor desk</a>.</p></section>").toString();
+        }
+        ApplicationStore.Application existing = m.existing();
+        if (existing != null) {
+            out.append("<h2>Your application</h2>");
+            if (m.errors().containsKey(ApplicationStore.FORM_ERROR)) {
+                out.append("<p class=\"form-error\" role=\"alert\">").append(escape(m.errors().get(ApplicationStore.FORM_ERROR)))
+                        .append("</p>");
+            }
+            out.append("<p><span class=\"pill s-").append(escape(existing.status().replace(' ', '-')))
+                    .append("\">").append(escape(existing.status())).append("</span> <code>").append(escape(existing.id()))
+                    .append("</code></p>").append(timeline(existing.status()))
+                    .append("<p class=\"muted small\">Submitted ").append(escape(existing.createdAt().replace('T', ' ')))
+                    .append(". You can only have one application per program.</p>")
+                    .append("<a class=\"btn block\" href=\"/applications\">View my applications</a></section>");
+            return out.toString();
+        }
+        Map<String, String> v = m.form();
+        Map<String, String> e = m.errors();
+        out.append("<h2>Apply to this program</h2><p class=\"muted small\">We check each field as you fill it in, ")
+                .append("so you can fix mistakes before you submit.</p>");
+        if (e.containsKey(ApplicationStore.FORM_ERROR)) {
+            out.append("<p class=\"form-error\" role=\"alert\">").append(escape(e.get(ApplicationStore.FORM_ERROR))).append("</p>");
+        } else if (!e.isEmpty()) {
+            out.append("<p class=\"form-error\" role=\"alert\">Please fix the highlighted fields.</p>");
+        }
+        out.append("<form method=\"post\" action=\"/apply\" class=\"stack\" novalidate>").append(csrf(page.csrf()))
+                .append("<input type=\"hidden\" name=\"id\" value=\"").append(escape(m.program().getId())).append("\">")
+                .append(m.backQuery().isBlank() ? "" : "<input type=\"hidden\" name=\"q\" value=\"" + escape(m.backQuery()) + "\">")
+                .append(field("fullName", "Full name", "text", v.get("fullName"), e.get("fullName"), "data-validate=\"fullName\" required", null))
+                .append(field("email", "Email", "email", v.get("email"), e.get("email"), "data-validate=\"email\" required", null))
+                .append(field("phone", "Phone", "tel", v.get("phone"), e.get("phone"), "data-validate=\"phone\" placeholder=\"(519) 253-3000\" required", null))
+                .append("<div class=\"row2\">")
+                .append(field("gpa", "GPA (out of 4.33)", "text", v.get("gpa"), e.get("gpa"), "data-validate=\"gpa\" inputmode=\"decimal\" placeholder=\"3.70\" required", null));
+        boolean bad = e.containsKey("startTerm");
+        out.append("<div class=\"field").append(bad ? " invalid" : "").append("\"><label for=\"f-startTerm\">Start term</label>")
+                .append("<select id=\"f-startTerm\" name=\"startTerm\" data-validate=\"startTerm\" aria-describedby=\"e-startTerm\">")
+                .append("<option value=\"\">Choose…</option>");
+        for (String term : m.startTerms()) {
+            out.append("<option").append(term.equals(v.get("startTerm")) ? " selected" : "").append(">").append(escape(term)).append("</option>");
+        }
+        out.append("</select><small class=\"field-error\" id=\"e-startTerm\" aria-live=\"polite\">")
+                .append(bad ? escape(e.get("startTerm")) : "").append("</small></div></div>")
+                .append(field("website", "LinkedIn or portfolio (optional)", "url", v.get("website"), e.get("website"),
+                        "data-validate=\"website\" placeholder=\"https://\"", null));
+        boolean badStatement = e.containsKey("statement");
+        out.append("<div class=\"field").append(badStatement ? " invalid" : "").append("\"><label for=\"f-statement\">Why this program?</label>")
+                .append("<textarea id=\"f-statement\" name=\"statement\" rows=\"6\" maxlength=\"2000\" data-validate=\"statement\" data-counter=\"50\" aria-describedby=\"e-statement\">")
+                .append(escape(v.get("statement"))).append("</textarea><small class=\"hint counter\"></small>")
+                .append("<small class=\"field-error\" id=\"e-statement\" aria-live=\"polite\">")
+                .append(badStatement ? escape(e.get("statement")) : "").append("</small></div>")
+                .append("<button class=\"btn primary block\" type=\"submit\">Submit application</button></form></section>");
+        return out.toString();
+    }
+
+    private static void foundChips(StringBuilder out, String title, List<String> values, String scheme) {
+        if (values.isEmpty()) {
+            return;
+        }
+        out.append("<h3>").append(title).append("</h3><div class=\"chips\">");
+        for (String value : values) {
+            if (scheme != null) {
+                String target = scheme.equals("tel:") ? value.replaceAll("[^0-9+]", "") : value;
+                out.append("<a class=\"chip soft\" href=\"").append(escape(scheme + target)).append("\">").append(escape(value)).append("</a>");
+            } else {
+                out.append("<span class=\"chip soft\">").append(escape(value)).append("</span>");
+            }
+        }
+        out.append("</div>");
+    }
+}
