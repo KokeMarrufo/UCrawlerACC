@@ -44,9 +44,12 @@ public final class UbcSource extends UniversitySource {
         String driver = DriverConfig.resolve();
         if (driver == null) {
             report.note("No ChromeDriver is configured and Chrome is not installed, so UBC discovery uses the HTTP listing crawl.");
+            report.method(CrawlReport.METHOD_HTTP_FALLBACK);
             return super.discover(context, report);
         }
+        report.method(CrawlReport.METHOD_SELENIUM);
         boolean headless = Boolean.parseBoolean(System.getProperty("finder.headless", "true"));
-        return UbcSeleniumCrawler.crawl(driver, headless, context.pagesDir(), report, context.log());
+        return UbcSeleniumCrawler.crawl(driver, headless, context.pagesDir(), context.maxPages(), context.cancelled(),
+                report, context.log());
     }
 }

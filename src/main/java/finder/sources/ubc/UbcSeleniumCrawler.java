@@ -59,6 +59,18 @@ public class UbcSeleniumCrawler {
      */
     public static List<Program> crawl(String driverPath, boolean headless, Path pagesDir,
                                       CrawlReport report, Consumer<String> log) {
+        return crawl(driverPath, headless, pagesDir, Integer.MAX_VALUE, null, report, log);
+    }
+
+    /**
+     * As above, but stops after {@code maxPages} programs (the crawl's --max-pages), so a demo run
+     * visits only a few detail pages, and stops early when {@code cancelled} is set. Each detail
+     * page Selenium opens and saves counts as a fetched page in the report.
+     */
+    public static List<Program> crawl(String driverPath, boolean headless, Path pagesDir, int maxPages,
+                                      java.util.concurrent.atomic.AtomicBoolean cancelled,
+                                      CrawlReport report, Consumer<String> log) {
+        int limit = Math.max(1, maxPages);
         if (DriverConfig.usesSeleniumManager(driverPath)) {
             // No driver path configured: Selenium Manager finds (or downloads) the driver matching Chrome.
             log.accept("UBC: no ChromeDriver path configured, Selenium Manager will provide one.");
@@ -93,15 +105,19 @@ public class UbcSeleniumCrawler {
 
             // ---- Listing phase: filter by each faculty and degree level, then read every page of results ----
             Set<String> seenUrls = new HashSet<>();
+            listing:
             for (String faculty : FACULTIES) {
                 for (String level : DEGREE_LEVELS) {
+                    if (programs.size() >= limit || isCancelled(cancelled)) {
+                        break listing;
+                    }
                     try {
                         // The filter refreshes the table with AJAX and leaves the dropdowns unusable,
                         // so we need to start from a fresh copy of the listing page for each faculty
                         driver.get(LISTING_URL);
                         PageInteractions.applyFilters(driver, wait, faculty, level);
                         int before = programs.size();
-                        crawlListing(driver, wait, programs, seenUrls); // reads the results table and keeps clicking next
+                        crawlListing(driver, wait, programs, seenUrls, limit); // reads the table and keeps clicking next
                         log.accept(faculty + " / " + level + ": " + (programs.size() - before) + " programs");
                     } catch (NoSuchSessionException e) {
                         throw e;
@@ -111,17 +127,26 @@ public class UbcSeleniumCrawler {
                     }
                 }
             }
+            if (programs.size() > limit) {
+                programs.subList(limit, programs.size()).clear();
+                report.note("UBC listing stopped at the limit of " + limit + " program(s).");
+            }
             log.accept("Total programs collected: " + programs.size());
 
             // ---- Detail phase: visit each program page in a separate tab ----
             driver.switchTo().newWindow(WindowType.TAB);
             for (int i = 0; i < programs.size(); i++) {
+                if (isCancelled(cancelled)) {
+                    report.note("Cancelled during the UBC detail pages.");
+                    break;
+                }
                 Program p = programs.get(i);
                 if (p.getUrl().isEmpty()) continue; //if the program doesn't have a detail's url we skip it
                 boolean done = false;
                 for (int attempt = 1; attempt <= DETAIL_ATTEMPTS && !done; attempt++) {
                     try {
                         DetailScraper.scrape(driver, wait, p, pagesDir);
+                        report.fetched(attempt);
                         report.pageSaved();
                         log.accept("Detail " + (i + 1) + "/" + programs.size() + ": " + p.getName());
                         done = true;
@@ -162,7 +187,13 @@ public class UbcSeleniumCrawler {
      * programs: the list where each program found gets added
      */
     public static void crawlListing(WebDriver driver, WebDriverWait wait, List<Program> programs, Set<String> seenUrls) {
-        while (true) {
+        crawlListing(driver, wait, programs, seenUrls, Integer.MAX_VALUE);
+    }
+
+    /** As above, but stops paging once {@code limit} programs have been collected. */
+    public static void crawlListing(WebDriver driver, WebDriverWait wait, List<Program> programs, Set<String> seenUrls,
+                                    int limit) {
+        while (programs.size() < limit) {
             // find the table element
             WebElement table = driver.findElement(By.cssSelector("table"));
 
@@ -227,6 +258,10 @@ public class UbcSeleniumCrawler {
             program.setUniversityId("ubc");
             programs.add(program);
         }
+    }
+
+    private static boolean isCancelled(java.util.concurrent.atomic.AtomicBoolean cancelled) {
+        return cancelled != null && cancelled.get();
     }
 
     private static String firstLine(Exception e) {

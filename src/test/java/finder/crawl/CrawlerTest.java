@@ -345,6 +345,17 @@ class CrawlerTest {
         CrawlStatusStore.Entry entry = CrawlStatusStore.load(data).get("windsor");
         assertEquals(2, entry.pagesSaved());
         assertEquals(2, entry.programs());
+        assertEquals(CrawlReport.METHOD_HTTP, entry.method(), "the method of the last run is kept with it");
+
+        CrawlReport selenium = new CrawlReport("UBC");
+        selenium.method(CrawlReport.METHOD_SELENIUM);
+        selenium.fetched(1);
+        selenium.pageSaved();
+        CrawlStatusStore.record(data, "ubc", selenium);
+        assertEquals("selenium", CrawlStatusStore.load(data).get("ubc").method());
+        assertTrue(selenium.summary().startsWith("UBC: 1 page fetched, 1 saved"), selenium.summary());
+        assertEquals("Selenium (Chrome, faculty and degree filters)", CrawlReport.describeMethod("selenium"));
+        assertEquals("not recorded", CrawlReport.describeMethod(""));
     }
 
     @Test
@@ -371,6 +382,7 @@ class CrawlerTest {
         Map<String, CrawlStatusStore.Entry> entries = CrawlStatusStore.load(dir);
         assertEquals(1, entries.size());
         assertEquals(61, entries.get("ubc").programs());
+        assertEquals("", entries.get("ubc").method(), "lines from before the method column still load");
     }
 
     @Test

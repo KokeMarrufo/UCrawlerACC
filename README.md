@@ -92,18 +92,20 @@ UBC's program list is a filtered, paginated table, so `ubc --discover` drives a 
 
 1. A driver path you set wins: `-Dwebdriver.chrome.driver=/path/to/chromedriver`, or `CHROMEDRIVER`, or `CHROME_DRIVER_PATH`.
 2. With no path, if Google Chrome or Chromium is installed (on the `PATH`, in the usual macOS/Windows location, or in `CHROME_BIN`), Selenium Manager, built into Selenium 4.6 and later (this build uses 4.27), finds or downloads the matching ChromeDriver by itself. You install nothing else. It needs internet access the first time; the driver is cached in `~/.cache/selenium` after that.
-3. With neither, the UBC source falls back to the plain HTTP crawl of the listing page. That finds the program links but not the fields that only appear after filtering. The advisor desk names the mode in use next to UBC.
+3. With neither, the UBC source falls back to the plain HTTP crawl of the listing page. That finds the program links but not the fields that only appear after filtering. The advisor desk shows, next to each university, how its last run actually went (*Last run: Selenium* or *Last run: HTTP listing crawl (Selenium unavailable)*, saved in `crawl-status.tsv`) and, underneath, what the next run would use on this machine.
 
 `-Dfinder.seleniumManager=false` (or `FINDER_SELENIUM_MANAGER=false`) skips step 2, for example to test the HTTP fallback on a machine that has Chrome. The window runs headless; add `-Dfinder.headless=false` to watch it.
 
-**Optional demo step** (needs Chrome and internet, about six minutes for the filtered listing and the ~90 program pages; it writes to a copy of the data so the bundled catalog stays as submitted):
+**Optional demo step** (needs Chrome and internet). It writes to an empty folder, so the bundled catalog stays as submitted. `--max-pages 5` stops the Selenium crawl after five programs, so the run takes about 20 seconds:
 
 ```bash
-cp -r data /tmp/ubc-demo
+mkdir -p /tmp/ubc-demo
 mvn -q compile exec:java -Dfinder.data=/tmp/ubc-demo -Dexec.mainClass=finder.sources.CrawlMain -Dexec.args="ubc --discover --max-pages 5"
 ```
 
-The first line of output says `Selenium crawler with faculty and degree filters (driver from Selenium Manager)`; the summary lists the programs the filtered listing found.
+The first line of output says `Selenium crawler with faculty and degree filters (driver from Selenium Manager)`. The summary reads `UBC: 5 pages fetched, 5 saved, 5 programs, …`; every detail page Selenium opens counts as fetched. `--max-pages` limits each phase: in a folder that already holds the catalog, up to 5 cached pages are also refreshed over HTTP afterwards. For the same short run from the advisor desk, start the portal with `-Dfinder.maxPages=5` (or `FINDER_MAX_PAGES=5`).
+
+Without a limit, the live Selenium crawl finds about 90 UBC programs (both faculties, Master's and Doctoral), not the 61 in the bundled catalog. The bundled 61 come from the group's combined export in `data/import/`; we did not replace them with the 90-program result, so every team member's numbers, screenshots and tests stay on the same submitted data.
 
 ## Data
 
@@ -112,7 +114,7 @@ The first line of output says `Selenium crawler with faculty and degree filters 
 | `data/<university>_programs.csv` | One catalog per university (UBC 61, Toronto 157, Alberta 120, Windsor 45, McGill 25), with the same 26 columns |
 | `data/pages/<university>/<id>.html` | A compact HTML snapshot of each official program page (main content only, no scripts, navigation or nested documents), with its source URL and fetch time in `<meta>` tags. The parser reads these files; they are the "text files" the vocabulary, index and counts are built from |
 | `data/import/combined-programs.csv` | The group's combined export that seeded Alberta, Windsor and McGill |
-| `data/crawl-status.tsv` | Result of the last refresh for each university |
+| `data/crawl-status.tsv` | Result of the last refresh for each university, with how it ran (`selenium`, `http`, or `http-fallback` when Selenium was unavailable) |
 
 ## Code layout
 

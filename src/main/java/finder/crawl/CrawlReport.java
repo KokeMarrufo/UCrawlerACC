@@ -18,6 +18,12 @@ public final class CrawlReport {
     private int robotsBlocked;
     private final List<Failure> failures = new ArrayList<>();
     private final List<String> notes = new ArrayList<>();
+    /** How the run found and fetched pages: {@link #METHOD_HTTP} unless an adapter says otherwise. */
+    private String method = METHOD_HTTP;
+
+    public static final String METHOD_HTTP = "http";
+    public static final String METHOD_SELENIUM = "selenium";
+    public static final String METHOD_HTTP_FALLBACK = "http-fallback";
 
     public CrawlReport(String label) {
         this.label = label == null ? "" : label;
@@ -41,6 +47,24 @@ public final class CrawlReport {
         if (note != null && !note.isBlank()) {
             notes.add(note);
         }
+    }
+
+    public void method(String how) {
+        if (how != null && !how.isBlank()) {
+            method = how;
+        }
+    }
+
+    public String method() { return method; }
+
+    /** A method code as words for the advisor desk; empty or unknown codes say "not recorded". */
+    public static String describeMethod(String method) {
+        return switch (method == null ? "" : method) {
+            case METHOD_SELENIUM -> "Selenium (Chrome, faculty and degree filters)";
+            case METHOD_HTTP_FALLBACK -> "HTTP listing crawl (Selenium unavailable)";
+            case METHOD_HTTP -> "HTTP crawl";
+            default -> "not recorded";
+        };
     }
 
     public void programs(int count) {

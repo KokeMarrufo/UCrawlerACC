@@ -261,6 +261,7 @@ class PortalFlowTest {
         assertEquals("/admin", advisor.location(advisorIn));
         HttpResponse<String> desk = advisor.get("/admin");
         assertTrue(desk.body().contains("APP-00001"));
+        assertTrue(desk.body().contains("Next run: "), "the desk tells the last run's method apart from today's setup");
         assertEquals(303, advisor.post("/admin/decide", Map.of("id", "APP-00001", "status", "accepted", "note", "Welcome")).statusCode());
         assertEquals(ApplicationStore.ACCEPTED, server.applications().byId("APP-00001").status());
         assertTrue(ana.get("/applications").body().contains("Welcome"));

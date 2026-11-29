@@ -85,8 +85,10 @@ final class AdminPage {
             CrawlStatusStore.Entry entry = m.crawlStatus().get(stat.id());
             var source = m.corpus().university(stat.id());
             out.append("<tr><td><span class=\"uni-badge u-").append(escape(stat.id())).append("\">").append(escape(stat.name()))
-                    .append("</span></td><td><small>").append(escape(source == null ? "" : source.crawlerDescription()))
-                    .append("</small></td><td>")
+                    .append("</span></td><td><small>").append(entry == null ? "never crawled from this copy"
+                            : "Last run: " + escape(finder.crawl.CrawlReport.describeMethod(entry.method())))
+                    .append("</small><br><small class=\"muted\">Next run: ")
+                    .append(escape(source == null ? "" : source.crawlerDescription())).append("</small></td><td>")
                     .append(stat.programs()).append("</td><td>").append(stat.savedPages()).append("</td><td><small>")
                     .append(entry == null ? "never" : escape(when(entry.finishedAt())))
                     .append("</small></td><td><small>").append(entry == null ? "" : escape(entry.summary())).append("</small></td></tr>");
