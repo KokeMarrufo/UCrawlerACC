@@ -277,6 +277,50 @@ class PortalFlowTest {
     }
 
     @Test
+    void advisorDeskFlagsCopiedStatementsAndHighlightsThePassage() throws Exception {
+        PortalServer server = portal();
+        String mac = "UW8A6F79DF61";
+        String term = finder.regex.FieldValidator.upcomingTerms(java.time.LocalDate.now(), 6).get(1);
+        String original = "During four years of tutoring first-year students in Kingston I learned that explaining recursion "
+                + "with drawings works better than code, and I want to build teaching tools for large introductory courses.";
+        String copied = "I learned that explaining recursion with drawings works better than code, and I want to build teaching "
+                + "tools for large introductory courses, after four years of tutoring in Sudbury.";
+        String unrelated = "I would like to join the Applied Computing program to move from network administration into "
+                + "cloud software development, and the internship term is the main reason I chose it.";
+        String mcgill = server.search().corpus().programs().stream().filter(p -> p.getUniversityId().equals("mcgill"))
+                .findFirst().orElseThrow().getId();
+        var store = server.applications();
+        var program = server.search().corpus().programById(mac);
+        var other = server.search().corpus().programById(mcgill);
+        assertTrue(store.submit("u.first", mac, program.getUniversityId(), program.getName(), form("Ada First", term, original)).ok());
+        assertTrue(store.submit("u.second", mcgill, other.getUniversityId(), other.getName(), form("Ben Second", term, copied)).ok());
+        assertTrue(store.submit("u.third", mac, program.getUniversityId(), program.getName(), form("Cy Third", term, unrelated)).ok());
+        assertEquals(1, DemoApplications.seed(store, server.search().corpus(), java.time.LocalDate.now()),
+                "only Lena's seed fits the Windsor and McGill test data");
+        assertEquals(0, DemoApplications.seed(store, server.search().corpus(), java.time.LocalDate.now()),
+                "seeding twice adds nothing");
+        assertEquals(4, store.all().size());
+
+        Browser advisor = new Browser(server);
+        advisor.signIn("advisor", "Advisor#2026");
+        String desk = advisor.get("/admin").body();
+        assertTrue(desk.contains("% overlap with APP-00001 (Ada First, sent earlier)"), "the copy names its source");
+        assertTrue(desk.contains("% overlap with APP-00002 (Ben Second, sent later)"), "the source sees the later copy");
+        assertTrue(desk.contains("Copies the program page: "), "Lena's statement copies the MAC page");
+        assertTrue(desk.contains("<mark class=\"copied\">I learned that explaining recursion with drawings works better than code"),
+                desk.substring(Math.max(0, desk.indexOf("mark class") - 200), Math.min(desk.length(), desk.indexOf("mark class") + 400)));
+        assertTrue(desk.contains("<mark class=\"copied\">course-based, professional program that will provide students"));
+        String third = desk.substring(desk.indexOf("APP-00003"), desk.indexOf("APP-00003") + 3000);
+        String row = third.substring(0, third.contains("</tr>") ? third.indexOf("</tr>") : third.length());
+        assertFalse(row.contains("pill overlap"), "an original statement sharing only short phrases is not flagged");
+    }
+
+    private static Map<String, String> form(String name, String term, String statement) {
+        return Map.of("fullName", name, "email", name.toLowerCase(Locale.ROOT).replace(' ', '.') + "@example.com",
+                "phone", "4165550123", "gpa", "3.50", "startTerm", term, "website", "", "statement", statement);
+    }
+
+    @Test
     void noPageOrNavItemIsNamedAfterACourseFeature() throws Exception {
         PortalServer server = portal();
         Browser alumni = new Browser(server);
@@ -291,12 +335,14 @@ class PortalFlowTest {
                 "/app?sort=fit&maxTuition=20000&openOnly=on", "/app?q=data&sort=fit&level=master", "/applications")) {
             pages.add(alumni.get(path).body());
         }
+        DemoApplications.seed(server.applications(), server.search().corpus(), java.time.LocalDate.now());
         pages.add(advisor.get("/admin").body());
         for (String html : pages) {
             String text = html.toLowerCase(Locale.ROOT);
             for (String banned : List.of("spell check", "regex", "regular expression", "inverted index", "pattern search",
                     "pattern finder", "edit distance", "binary heap", "mergesort", "avl tree", "search frequency",
-                    "frequency count", "word completion", "benchmark")) {
+                    "frequency count", "word completion", "benchmark", "cosine", "longest common subsequence", "knuth",
+                    "boyer")) {
                 assertFalse(text.contains(banned), "UI mentions \"" + banned + "\"");
             }
         }

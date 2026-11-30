@@ -21,6 +21,7 @@ import java.time.ZoneId;
  * crawl page limit     finder.maxPages          FINDER_MAX_PAGES           400
  * ChromeDriver (UBC)   webdriver.chrome.driver  CHROMEDRIVER / CHROME_DRIVER_PATH  Selenium Manager if Chrome is installed
  * Selenium Manager     finder.seleniumManager   FINDER_SELENIUM_MANAGER    true
+ * demo applications    finder.seedDemo          FINDER_SEED_DEMO           true
  * </pre>
  */
 public final class AppConfig {
@@ -67,6 +68,11 @@ public final class AppConfig {
 
     public static long crawlDelayMillis() {
         return intValue("finder.crawlDelay", "FINDER_CRAWL_DELAY_MS", 700, 0, 60_000);
+    }
+
+    /** Seed three demo applications (one copied) on start so the advisor desk shows the overlap check. */
+    public static boolean seedDemoApplications() {
+        return !"false".equalsIgnoreCase(value("finder.seedDemo", "FINDER_SEED_DEMO", "true"));
     }
 
     public static int maxPages() {

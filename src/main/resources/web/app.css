@@ -352,3 +352,6 @@ details[open] summary { margin-bottom: .5rem; }
 .similarlist small { display: block; color: var(--muted); margin-top: .2rem; }
 .simpill { text-transform: none; }
 .simpill.close { background: #e3f6ea; color: #17643a; }
+.pill.overlap { text-transform: none; background: #fdecec; color: #8a1c1c; margin-bottom: .3rem; }
+mark.copied { background: #ffe1a8; color: inherit; border-radius: 3px; padding: 0 .1rem; }
+details.flagged > summary { color: #8a1c1c; }

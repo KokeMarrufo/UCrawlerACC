@@ -4,6 +4,7 @@ import finder.crawl.Program;
 import finder.portal.Views.Page;
 import finder.regex.FieldValidator;
 import finder.sources.CrawlStatusStore;
+import finder.text.StatementOverlap;
 import finder.universities.Corpus;
 
 import java.util.List;
@@ -19,7 +20,7 @@ final class AdminPage {
 
     record Model(List<ApplicationStore.Application> applications, Map<String, Integer> statusCounts,
                  Corpus corpus, Map<String, CrawlStatusStore.Entry> crawlStatus, CrawlService.Status crawl,
-                 FieldValidator.Report quality) {}
+                 FieldValidator.Report quality, Map<String, OverlapChecker.Report> overlaps) {}
 
     static String render(Page page, Model m) {
         StringBuilder out = new StringBuilder("<section class=\"pagehead\"><h1>Advisor desk</h1><p class=\"lead\">Review ")
@@ -50,8 +51,15 @@ final class AdminPage {
                 } else {
                     out.append(escape(a.programId()));
                 }
-                out.append("</td><td><details><summary>").append(escape(preview(a.statement()))).append("</summary><p>")
-                        .append(escape(a.statement())).append("</p>");
+                OverlapChecker.Report overlap = m.overlaps().getOrDefault(a.id(), OverlapChecker.Report.NONE);
+                out.append("</td><td>").append(overlapBadges(overlap)).append("<details")
+                        .append(overlap.findings().isEmpty() ? "" : " class=\"flagged\"").append("><summary>")
+                        .append(escape(preview(a.statement()))).append("</summary><p>")
+                        .append(highlighted(a.statement(), overlap.highlights())).append("</p>");
+                if (!overlap.highlights().isEmpty()) {
+                    out.append("<p class=\"muted small\"><mark class=\"copied\">Highlighted</mark> passages of ")
+                            .append(StatementOverlap.MIN_RUN).append("+ words appear word for word in the source named above.</p>");
+                }
                 if (!a.website().isBlank()) {
                     out.append("<a href=\"").append(escape(safeUrl(a.website()))).append("\" rel=\"noopener noreferrer\" target=\"_blank\">")
                             .append(escape(a.website())).append("</a>");
@@ -135,6 +143,41 @@ final class AdminPage {
         }
         out.append("</div></section>");
         return layout(page, out.toString());
+    }
+
+    /**
+     * "62% overlap with APP-00002 (Priya Shah, earlier)" and "Copies the program page: 34 words":
+     * the percentage is the longest common subsequence of the two statements' words, as a share of
+     * this statement.
+     */
+    static String overlapBadges(OverlapChecker.Report report) {
+        StringBuilder out = new StringBuilder();
+        for (OverlapChecker.Finding f : report.findings()) {
+            out.append("<span class=\"pill overlap\" title=\"Longest copied passage: ").append(f.longestRun())
+                    .append(" words in a row\">");
+            if (f.page()) {
+                out.append("Copies the program page: ").append(f.copiedWords()).append(" words (").append(f.percent())
+                        .append("%)");
+            } else {
+                out.append(f.percent()).append("% overlap with ").append(escape(f.otherId())).append(" (")
+                        .append(escape(f.otherName())).append(f.otherEarlier() ? ", sent earlier" : ", sent later")
+                        .append(")");
+            }
+            out.append("</span> ");
+        }
+        return out.toString();
+    }
+
+    /** The statement escaped, with each copied range wrapped in a mark. */
+    static String highlighted(String text, List<int[]> ranges) {
+        StringBuilder out = new StringBuilder();
+        int at = 0;
+        for (int[] range : ranges) {
+            out.append(escape(text.substring(at, range[0]))).append("<mark class=\"copied\">")
+                    .append(escape(text.substring(range[0], range[1]))).append("</mark>");
+            at = range[1];
+        }
+        return out.append(escape(text.substring(at))).toString();
     }
 
     private static String preview(String statement) {

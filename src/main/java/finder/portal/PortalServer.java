@@ -140,7 +140,14 @@ public final class PortalServer {
         Config config = Config.fromEnvironment();
         PortalServer portal;
         try {
-            portal = new PortalServer(config).start();
+            portal = new PortalServer(config);
+            if (AppConfig.seedDemoApplications()) {
+                int added = DemoApplications.seed(portal.applications(), portal.search().corpus(), AppConfig.today());
+                if (added > 0) {
+                    System.out.println("  Added " + added + " demo applications for the advisor desk (-Dfinder.seedDemo=false to skip).");
+                }
+            }
+            portal.start();
         } catch (BindException ex) {
             System.err.println("Port " + config.port() + " is already in use. Stop the other program or start with "
                     + "-Dportal.port=8748 (or PORTAL_PORT=8748).");

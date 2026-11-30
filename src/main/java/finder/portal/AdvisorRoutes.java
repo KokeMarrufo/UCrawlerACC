@@ -20,6 +20,7 @@ final class AdvisorRoutes {
     private final SearchService search;
     private final ApplicationStore applications;
     private final CrawlService crawler;
+    private final OverlapChecker overlaps = new OverlapChecker();
 
     AdvisorRoutes(PortalServer.Config config, SearchService search, ApplicationStore applications, CrawlService crawler) {
         this.config = config;
@@ -42,8 +43,10 @@ final class AdvisorRoutes {
             default -> c.param("error").equals("decide") ? "That decision is not allowed for the application's current status." : null;
         };
         String kind = c.param("error").isEmpty() && !"busy".equals(c.param("flash")) ? "ok" : "warn";
-        AdminPage.Model model = new AdminPage.Model(applications.all(), applications.countsByStatus(), corpus,
-                CrawlStatusStore.load(config.dataDir()), crawler.status(), FieldValidator.validate(corpus.programs()));
+        List<ApplicationStore.Application> all = applications.all();
+        AdminPage.Model model = new AdminPage.Model(all, applications.countsByStatus(), corpus,
+                CrawlStatusStore.load(config.dataDir()), crawler.status(), FieldValidator.validate(corpus.programs()),
+                overlaps.check(all, corpus));
         Web.html(c.ex, 200, AdminPage.render(c.page("Advisor desk", "admin", flash, kind), model));
     }
 
