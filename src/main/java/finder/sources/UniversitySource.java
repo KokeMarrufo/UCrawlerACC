@@ -1,0 +1,213 @@
+package finder.sources;
+
+import finder.crawl.Columns;
+import finder.crawl.CrawlReport;
+import finder.crawl.Program;
+import finder.crawl.WebCrawler;
+import finder.text.HtmlParser;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * One university's crawler adapter. Each subclass lives in its own package
+ * ({@code finder.sources.ubc}, {@code finder.sources.toronto}, ...) so one group member can own
+ * it end to end: where the listing is, which links are program pages, how a page becomes a
+ * {@link Program}, and how rows from the group's earlier combined export are normalized.
+ *
+ * <p>Everything after that is shared: {@link CrawlPipeline} merges, saves the CSV safely and
+ * snapshots pages; {@code finder.universities.Corpus} parses and indexes them.
+ */
+public abstract class UniversitySource {
+    private static final Pattern PARENTHESES = Pattern.compile("\\(([^()]*)\\)\\s*$");
+
+    /** Short lowercase key used in URLs, folders and CSV names, e.g. {@code ubc}. */
+    public abstract String id();
+
+    /** Full name shown to alumni, e.g. University of British Columbia. */
+    public abstract String name();
+
+    /** Short label for badges, e.g. UBC. */
+    public abstract String shortName();
+
+    /** City and province, shown next to the name. */
+    public abstract String location();
+
+    /** Catalog file under the data directory. */
+    public String csvFileName() {
+        return id() + "_programs.csv";
+    }
+
+    /** Public page that lists the graduate programs. */
+    public abstract String listingUrl();
+
+    /** Links that are program pages. Matched against normalized absolute URLs. */
+    public abstract Pattern programLinkPattern();
+
+    /** Links that look like program pages but are not (news, events, forms). May be null. */
+    public Pattern skipLinkPattern() {
+        return null;
+    }
+
+    /** Two or three capital letters that start generated program ids, e.g. {@code UA}. */
+    public abstract String idPrefix();
+
+    /** How this adapter discovers programs, shown on the crawl status panel. */
+    public String crawlerDescription() {
+        return "HTTP breadth-first crawl of the listing page";
+    }
+
+    /**
+     * True when the listing page carries program links in its HTML. Alberta and McGill build
+     * their listings with JavaScript, so their adapters refresh the known program pages instead.
+     */
+    public boolean listingIsCrawlable() {
+        return true;
+    }
+
+    /**
+     * Finds programs on the live site. The default walks the listing breadth-first with the shared
+     * {@link WebCrawler} and turns every program page into a row with {@link #extractProgram}.
+     */
+    public List<Program> discover(CrawlContext context, CrawlReport report) {
+        List<Program> found = new ArrayList<>();
+        if (!listingIsCrawlable()) {
+            report.note(shortName() + " builds its listing with JavaScript; refreshing known program pages instead.");
+            return found;
+        }
+        Pattern follow = programLinkPattern();
+        WebCrawler.Config config = new WebCrawler.Config(
+                shortName() + " discovery",
+                List.of(listingUrl()),
+                follow,
+                skipLinkPattern(),
+                1,
+                Math.max(2, context.maxPages() + 1),
+                context.delayMillis(),
+                context.cancelled());
+        CrawlReport crawl = new WebCrawler(context.fetcher()).crawl(config, page -> {
+            if (page.depth() == 0) {
+                return;
+            }
+            Program program = extractProgram(page.finalUrl(), page.html());
+            if (program != null) {
+                found.add(program);
+            }
+        });
+        report.absorb(crawl);
+        return found;
+    }
+
+    /**
+     * Turns one fetched program page into a catalog row. The default uses the page heading,
+     * the meta description and the opening text; subclasses can read site-specific fields.
+     * Returns null when the page has no usable title.
+     */
+    public Program extractProgram(String url, String html) {
+        HtmlParser.ParsedPage page = HtmlParser.parseHtml(html);
+        String title = page.title().trim();
+        if (title.isEmpty()) {
+            return null;
+        }
+        Program program = new Program(specializationOf(title), title, "", url);
+        program.setUniversityId(id());
+        program.setDetail(Columns.PROGRAM_ID, generatedId(url));
+        String description = page.description().isBlank() ? opening(page.text(), 320) : page.description();
+        program.setDetail(Columns.DESCRIPTION, description);
+        program.setDetail(Columns.DEGREE, degreeOf(title));
+        return program;
+    }
+
+    /**
+     * Normalizes one row of the group's earlier combined export (51 columns, one {@code source}
+     * column) into the shared schema. Only the columns that university actually published are
+     * mapped; everything else stays empty.
+     */
+    public Program fromCombinedRow(Map<String, String> row) {
+        String url = first(row, Columns.URL, "Program Link");
+        String name = first(row, Columns.PROGRAM_NAME);
+        Program program = new Program(first(row, Columns.SPECIALIZATION), name,
+                first(row, Columns.FACULTY, "Faculty / Department"), url);
+        program.setUniversityId(id());
+        for (String column : Columns.DETAIL) {
+            program.setDetail(column, first(row, column));
+        }
+        program.setDetail(Columns.ACADEMIC_UNIT, first(row, Columns.ACADEMIC_UNIT, "Faculty / Department"));
+        program.setDetail(Columns.MODE_OF_DELIVERY, first(row, Columns.MODE_OF_DELIVERY, "Delivery Mode"));
+        program.setDetail(Columns.PROGRAM_TYPE, first(row, "Program Type"));
+        program.setDetail(Columns.DESCRIPTION, first(row, "Excerpt"));
+        program.setDetail(Columns.DEGREE, first(row, "Degree"));
+        if (program.getId().isBlank() || program.getId().contains(" ")) {
+            program.setDetail(Columns.PROGRAM_ID, generatedId(url.isBlank() ? name : url));
+        }
+        return program;
+    }
+
+    /** Stable id for programs whose site publishes none: prefix plus 10 hex digits of SHA-1(url). */
+    public String generatedId(String key) {
+        try {
+            MessageDigest sha = MessageDigest.getInstance("SHA-1");
+            byte[] digest = sha.digest((key == null ? "" : key.trim().toLowerCase()).getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(idPrefix());
+            for (int i = 0; hex.length() < idPrefix().length() + 10; i++) {
+                hex.append(String.format("%02X", digest[i]));
+            }
+            return hex.substring(0, idPrefix().length() + 10);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-1 is not available", ex);
+        }
+    }
+
+    protected static String first(Map<String, String> row, String... columns) {
+        for (String column : columns) {
+            String value = row.get(column);
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
+        return "";
+    }
+
+    /** "Computer Science (M.Sc., Thesis)" → "M.Sc., Thesis". Empty when there is no trailing group. */
+    protected static String parenthetical(String name) {
+        Matcher matcher = PARENTHESES.matcher(name == null ? "" : name.trim());
+        return matcher.find() ? matcher.group(1).trim() : "";
+    }
+
+    protected static String withoutParenthetical(String name) {
+        return name == null ? "" : PARENTHESES.matcher(name.trim()).replaceAll("").trim();
+    }
+
+    protected static String specializationOf(String title) {
+        String base = withoutParenthetical(title);
+        Matcher in = Pattern.compile("(?i)^(?:master|doctor|graduate (?:certificate|diploma))[^,]*?\\b(?:in|of)\\s+(.+)$").matcher(base);
+        return in.find() ? in.group(1).trim() : base;
+    }
+
+    protected static String degreeOf(String title) {
+        String inside = parenthetical(title);
+        if (!inside.isEmpty()) {
+            return inside;
+        }
+        Matcher degree = Pattern.compile("(?i)^((?:master|doctor|graduate (?:certificate|diploma))(?: of [A-Z][a-z]+)*)").matcher(title.trim());
+        return degree.find() ? degree.group(1) : "";
+    }
+
+    private static String opening(String text, int limit) {
+        if (text == null) {
+            return "";
+        }
+        String trimmed = text.trim();
+        if (trimmed.length() <= limit) {
+            return trimmed;
+        }
+        int cut = trimmed.lastIndexOf(' ', limit);
+        return trimmed.substring(0, cut > 0 ? cut : limit) + "…";
+    }
+}

@@ -2,9 +2,15 @@ target/
 .idea/
 *.class
 *.iml
+output/
+
+# Runtime state written by the portal (accounts, applications, searches)
 data/users.tsv
 data/applications.csv
 data/search-frequency.tsv
+data/search-history.tsv
+data/*.tmp
+
+# Legacy flat page dumps; the bundled snapshots live in data/pages/<university>/
 data/pages/*.html
 data/pages/*.txt
-output/

@@ -1,57 +1,121 @@
-# Presentation
+# Presentation script (target 8 minutes, window 7–10)
 
-Variant: graduate programs at Canadian universities.
+> Fill in the `[[speaker]]` slots. The script follows one alumnus through the portal, so every feature appears in context. Each speaker explains the module they own when the demo reaches it (rubric: Teamwork, where "separate modules presented" scores 0). The scripted lines are about 950 words, plus about 15 words for each member's one-sentence crawler line: roughly 7 minutes at 140 words per minute, plus about a minute of clicking. Rehearse with a timer.
 
-The group name is not written in this repository, so it is not invented here. The member whose Java files are in this repository is Koke Marrufo. UBC is the crawled university. The other four universities stay empty until a teammate adds `data/slot-2.csv`, `data/slot-3.csv`, `data/slot-4.csv`, or `data/slot-5.csv`.
+**Before you start:** run `mvn -q compile exec:java`, open <http://127.0.0.1:8747/>, delete `data/users.tsv`, `data/applications.csv` and `data/search-*.tsv` for a clean demo, and do two or three warm-up searches so *Trending* is not empty. Keep a second tab signed in as `advisor`.
 
-Spoken pace used for the timing check: 140 words per minute. The spoken script is the block below. The live demo is included in those words.
+---
 
-<!-- SPOKEN-START -->
-This is the graduate program finder. The variant is graduate programs at Canadian universities. The member whose files are in this repository is Koke Marrufo. The group name is not in the source, so I will not invent one or invent teammates. UBC is the university that was crawled. Four other universities use the same columns. Their files are slot-2.csv through slot-5.csv. If a file is missing, that slot stays empty.
+### 0:00 – 0:45 · Opening — `[[speaker 1]]`
 
-I own the crawler and the search features that sit on its output. The crawler classes are Main, PageInteractions, DetailScraper, CsvWriter, and Program, plus DriverConfig, PageStore, CatalogLoader, and CsvRows, all in finder.crawl. The HTML parser is HtmlParser. The index is InvertedIndex. The same program also runs the rest of the checklist, so one demo can show every feature. AvlTree and WordCompletion do prefixes. EditDistance and SpellChecker do suggestions. FrequencyCount and SearchFrequency do the two counts. BinaryHeap and KeywordRanker order pages by keyword hits. WeightedMergeSort and WeightModel order by cost, time, and admission. FieldValidator and PatternFinder are the two regular-expression features. The extra feature, the one that is not on the checklist, is ProgramFit. The portal classes only call these. The pages are the window for the demo. A window by itself is not a graded feature.
+"We are `[[group name]]`. Our variant is graduate programs at five Canadian universities: UBC, Toronto, Alberta, Windsor and McGill. Our users are alumni looking for their next degree. We built one portal: an alumnus searches the official program pages, compares what fits and applies, and an advisor reviews it. Everything you will see runs offline on 408 programs and 406 crawled pages that ship with the project."
 
-The crawler opens the UBC graduate listing, selects Faculty of Science or Faculty of Applied Science, then Master's or Doctoral, and walks each results page. Doctoral is the PhD level on that dropdown. There is no label spelled PhD. ChromeDriver comes from a property or an environment variable. The old hardcoded path is gone. If the driver is missing, the crawl stops and says how to set it. It does not open a browser. Each program page is saved as HTML and as visible text. One failed page is logged and skipped. The CSV is still written.
+*Show the landing page: the five university counts.*
 
-The parser reads a saved file with no browser. It drops scripts, styles, and comments, and it returns the visible text and the URL. Until a crawl has saved those files, search indexes the extracted CSV cells. Those cells are real. They are not a written description.
+### 0:45 – 1:30 · Sign-up and regex validation — `[[owner of validation]]`
 
-The inverted index is a hash map from a word to the pages and the positions where that word occurs. A search looks the word up. It does not read every file. That is the point of an index in the analysis chapter: the cost follows the hits, not the size of every page. Frequency count asks that map how many positions sit on one URL. An unknown URL is an error. A known URL with no hits is zero.
+*Click "Create alumni account". Type `maria@uwindsor` in Email, `2031-13` in Graduated, `short` in Password, tabbing between fields.*
 
-Keyword rank uses a binary heap. The page where the query words occur more times comes out first. Ties break by program name. That is the ranking the brief asked for. A heap fits because we need the highest count next, not a fully sorted copy of the map on every step of the build.
+"Validation happens on the form, as you type. Each field has an anchored regular expression: the email needs a domain with a dot, the graduation month must be a real month that is not in the future, and the password needs eight characters with a letter and a digit. The browser asks the server, so there is one set of patterns, and the server runs the same checks again on submit, because the browser can't be trusted."
 
-Word completion and spell check share one vocabulary, stored in an AVL tree, because both need the words in order. A hash set would answer "is this word present" and would not walk a prefix. Completion walks the tree. If the index returns nothing, spell check suggests words within edit distance 2. A word whose length is already more than 2 away is skipped, so that comparison does not run on the whole dictionary.
+*Switch to Sign in: `alumni` / `Alumni#2026`.*
 
-Search frequency writes each searched word and its count to a file, so the history is still there after a restart. A blank box and a one-letter box are not searches, and they are not recorded. A word is at least two letters.
+### 1:30 – 2:45 · Search box: completion, spelling, history — `[[owner of completion]]`, `[[owner of spell check]]`, `[[owner of search frequency]]`
 
-Weights are a second order, not a replacement for the heap. The score is a weighted sum of three pieces. Cost is first-year tuition, domestic or international, and a lower number scores higher. Time is the minimum completion time in months, and shorter scores higher. Admission is offers divided by applications, and a higher rate scores higher. If a number is missing, that weight is dropped and the other weights are scaled so they still add up to one. The order is mergesort. Equal scores keep the earlier name. Leave the word box blank, turn the weights on, and the same mergesort orders every program at that university. The formula is printed on the page.
+"Beside the search box are this alumnus's recent searches and what is trending with all alumni. That is **search frequency**: every searched word is counted in a hash map and saved to disk, and the trending list is the top k popped from a binary heap."
 
-Fit a budget is the extra, and it is the part a student would actually use. You type the most you can pay in the first year and the most months you can spend. Any program over either cap is removed before the sort. A program with no tuition or no completion time is removed, because a fit cannot be promised. Mergesort then orders what remains, with the same formula, and each row says why it was kept. On the 61 saved UBC rows, a domestic cap of 10,000 and a cap of 24 months keeps 37 programs. The cheapest first-year domestic tuition in that file is 5,738.52.
+*Type `mach`.*
 
-Regular expressions are two features, and they are not the same method. Validation checks the shape of tuition, dates, and program ids such as VGMMSC-CA. Pattern search is a different action over the page text. A pattern that can lock up, such as a group followed by a plus, is refused before it runs. VGMMSC followed by a character class still works.
+"**Word completion** comes from a trie built from every word on the crawled pages. Each node keeps a count, so *machine*, which appears 174 times, comes first."
 
-The student and admin pages are the demo shell. Passwords are salted hashes in a local file. Seeded accounts are student and admin. A student can register. A student sees only their own applications. An admin sees all of them and can accept or reject. The student page polls, so the decision shows up without a manual reload.
+*Type `machne lea`.*
 
-I will sign in as student. I will search the word astronomy and show the heap order. I will misspell a word and show the suggestion from edit distance. I will clear the box, turn the weights on, and show the formula beside the full list. I will open Fit a budget, enter 10000 and 24, and show that the rows that remain are inside both caps. I will count one word on one URL. I will run the pattern for a program id, then a pattern that is refused. I will open validation and show that the saved cells pass. I will submit one application, accept it as admin, and show the student list update. I will press the timing button once. The full scan and the index must report the same count, and the index must be the faster of the two. I will open university slot 2 and show that no crawler has been added, and the file name it is waiting for.
+"Now I misspelled *machine*. **Spell checking** uses an AVL tree of the vocabulary to see that *machne* is unknown, then walks the trie carrying one row of the edit-distance table per node. A swap counts as one edit, and a branch is dropped once its whole row is over two, so only a small part of the vocabulary is compared. *lea* is completed by how often each word follows *machine* on the pages, from the index's word positions, so *machine learning* comes first."
 
-The structures are each tied to one job. A hash map holds the index. An AVL tree holds the vocabulary. A binary heap ranks keywords. Mergesort ranks cost, time, and admission. Edit distance checks spelling. References are the course chapters on algorithm analysis, search trees, and sorting, the UBC graduate program listing, and Selenium, which is used only by the live crawl.
-<!-- SPOKEN-END -->
+*Search `enginering`.*
 
-## What the demo clicks
+"A word that is on no page is corrected, the search runs on the correction and says so. If I insist on the misspelling…" *(click "Search for enginering anyway")* "…I get alternatives within two edits, closest first."
 
-1. Sign in as `student` / `student` at the portal.
-2. Search `astronomy`.
-3. Search a misspelling such as `astronmy` and read the suggestion.
-4. Clear the words, turn weights on, and read the formula.
-5. Fit a budget: tuition cap `10000`, month cap `24`, domestic.
-6. Count one word on one program URL.
-7. Pattern `VGMMSC-[A-Z]+`, then a pattern the page refuses.
-8. Open validation.
-9. Submit an application, accept it as `admin` / `admin`, return to the student list.
-10. Press "Time the word science" once.
-11. Open university slot 2.
+### 2:45 – 4:15 · Results: index, ranking, frequency — `[[owner of inverted index]]`, `[[owner of page ranking]]`, `[[owner of frequency count]]`
 
-## References
+*Search `data science`. Point at the university chips.*
 
-- Course notes: algorithm analysis, search trees (AVL), sorting (mergesort).
-- UBC graduate degree programs listing: https://www.grad.ubc.ca/prospective-students/graduate-degree-programs
-- Selenium WebDriver, used only by `finder.crawl.Main`.
+"The **inverted index** maps each word to the pages and positions where it occurs. A search reads only its own words' posting lists, so it takes milliseconds and the chips can count each university. Scanning all 408 pages for one word takes about 43 milliseconds; the index takes microseconds."
+
+*Point at `data ×25 science ×22` on the first card.*
+
+"**Frequency count** is the number of occurrences of a word in one URL: the length of one posting list, so it costs O(1) after two hash lookups."
+
+*Open "Why this rank?".*
+
+"**Page ranking** uses a binary max-heap built over all matching pages in linear time. We pop only the ten results on the screen. The order is: pages that mention more of your words, then pages with the exact phrase, then words in the program name, then total occurrences. This small detail explains it for each card."
+
+*Switch the sort to Best value.*
+
+"*Best value* keeps the closest matches first and orders them by tuition, minimum time and offer rate: the same heap, another comparator."
+
+*Open "Fits my budget" above the results: `20000`, domestic fees, Master's, Deadline not passed yet → Apply filters.*
+
+"**Fits my budget** is our recommendation feature, inside the same search. The results are filtered by budget, level, format, delivery and open deadline, and the line above says what was left out and why. Programs with more of your words come first, then a score of interest, cost, deadline and admission, weighted 45, 30, 15 and 10 percent; each card shows its percentage. *Compare universities* shows each school's best match, and says so when no program there mentions all your words. Missing data is flagged, never hidden."
+
+### 4:15 – 5:30 · Program page: parser and pattern finding — `[[owner of HTML parser]]`, `[[owner of pattern finding]]`
+
+*Open Master of Data Science (UBC).*
+
+"Every page was saved by the crawler and read by our own **HTML parser**. It drops scripts, styles, navigation, footers and repeated statistics blocks, and starts at the page's main content, so the counts reflect the program, not the menu."
+
+*Point at "From the official page".*
+
+"**Regex pattern finding** reads facts out of that text: deadlines with their context, each fee on its own labelled line, dates, links, IELTS or TOEFL scores, minimum GPAs, emails and phones. The requirements also appear as chips on the result cards, and the deadline feeds the key facts with the days left."
+
+*Point at "What this page talks about".*
+
+"Your search words are counted on this page, and these are its most frequent topics, again from a heap."
+
+*Scroll to "Same program at other universities".*
+
+"Each page is a word-count vector weighted by rarity from the index. Cosine similarity finds Alberta's data-science certificates here, and civil programs at all four for UBC Civil."
+
+### 5:30 – 6:30 · Apply: validation and statement spell check — `[[owner of applications]]`, `[[owner of spell check]]`
+
+*In the Apply form, type `alex@` in Email and `5.2` in GPA.*
+
+"Same validation, inline: the GPA must be between 0 and 4.33."
+
+*In "Why this program?", type `I want to deepen my knowlege of applied reserch.`*
+
+"The **statement is spell-checked** as you type, with the same vocabulary, trie and edit distance as the search box. *knowlege* and *reserch* are underlined; the fix is one click, and names are left alone. The line below says which of the program's main topics you mention."
+
+*Click the fixes, choose a term, submit.*
+
+"You can apply once per program, even if two submissions arrive together, and a passed deadline disables the button and the server refuses the form."
+
+### 6:30 – 7:45 · Advisor and crawler — `[[owner of crawler modules]]` (each member names their university)
+
+*Switch to the advisor tab.*
+
+"Advisors accept or reject each application with a note. Omar's statement repeats Priya's: longest common subsequence over words gives 95%, and KMP highlights the copied passage."
+
+*Point at Program data.*
+
+"Each university is its own crawler module behind one interface. [[Each member, one sentence: 'I built the ___ adapter; its listing is ___, and it extracts ___.']] They share a **breadth-first web crawler**: an array-deque frontier, a hash set of visited URLs, one host, a delay between requests, timeouts and retries. A failed page keeps its old snapshot, so a refresh never loses data."
+
+*Start a Windsor refresh (45 pages, about 30 seconds) and show the progress line; it keeps running in the background while you talk.*
+
+"Alberta and McGill build their listings with JavaScript, so we refresh their known pages. UBC's listing needs a browser: our Selenium crawler drives Chrome through its filters, and the desk shows which method the last run used."
+
+### 7:45 – 8:30 · Quality and close — `[[speaker 1]]`
+
+"Behind this are 235 JUnit tests: every data structure, the regex patterns, the crawler against a fake site, and the full alumni journey over HTTP, plus tests that fail if a page is named after a course feature or feature code uses a library sort. Passwords use PBKDF2, forms carry CSRF tokens, and errors never show a stack trace. Thank you; we're happy to take questions."
+
+---
+
+## Click list (for the person driving)
+
+1. Landing → *Create alumni account* → bad email, month, password → *Sign in* as `alumni`.
+2. Search page → type `mach` → type `machne lea` → search `enginering` → *Search for enginering anyway*.
+3. Search `data science` → open *Why this rank?* on card 1 → sort *Best value* → open *Fits my budget*: `20000`, domestic, Master's, *Deadline not passed yet* → *Apply filters* → *Compare universities*.
+4. Open *Master of Data Science (MDS)* → facts → topics → *Same program at other universities*.
+5. Apply: bad email and GPA → fix → statement `I want to deepen my knowlege of applied reserch.` → click the two fixes → choose a term → submit.
+6. Advisor tab → open Omar Haddad's flagged statement → accept the application → *Program data* → *Start crawl* for Windsor. To make it shorter, start the portal with `-Dfinder.maxPages=5`.
+7. (If asked) alumnus tab → *My applications* shows *Accepted*.

@@ -1,9 +1,14 @@
 package finder.text;
 
+import java.util.ArrayList;
 import java.util.List;
 
-/** Prefix completion by walking the AVL vocabulary. An empty prefix returns nothing. */
+/**
+ * Completes the last word of the search box from the vocabulary {@link Trie}, most frequent
+ * corpus words first. An empty or non-letter prefix returns nothing.
+ */
 public final class WordCompletion {
+    public static final int DEFAULT_LIMIT = 8;
     private final Vocabulary vocabulary;
 
     public WordCompletion(Vocabulary vocabulary) {
@@ -11,21 +16,29 @@ public final class WordCompletion {
     }
 
     public List<String> complete(String prefix) {
-        return complete(prefix, 12);
+        return complete(prefix, DEFAULT_LIMIT);
     }
 
     public List<String> complete(String prefix, int limit) {
-        if (prefix == null || prefix.isBlank() || vocabulary == null) {
-            return List.of();
-        }
-        String normalized = prefix.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "");
-        if (normalized.isEmpty()) {
-            return List.of();
-        }
-        List<String> words = vocabulary.tree().wordsWithPrefix(normalized);
-        if (words.size() > limit) {
-            return List.copyOf(words.subList(0, limit));
+        List<String> words = new ArrayList<>();
+        for (Trie.Completion completion : completeWithCounts(prefix, limit)) {
+            words.add(completion.word());
         }
         return words;
+    }
+
+    public List<Trie.Completion> completeWithCounts(String prefix, int limit) {
+        String normalized = normalize(prefix);
+        if (normalized.isEmpty() || vocabulary == null || limit <= 0) {
+            return List.of();
+        }
+        return vocabulary.trie().topCompletions(normalized, Math.min(limit, 50));
+    }
+
+    public static String normalize(String prefix) {
+        if (prefix == null || prefix.isBlank()) {
+            return "";
+        }
+        return Tokens.fold(prefix).replaceAll("[^a-z]", "");
     }
 }

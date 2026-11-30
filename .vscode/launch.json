@@ -11,10 +11,11 @@
     },
     {
       "type": "java",
-      "name": "UBC live crawl",
+      "name": "Refresh page snapshots (all universities)",
       "request": "launch",
-      "mainClass": "finder.crawl.Main",
-      "projectName": "graduate-program-finder"
+      "mainClass": "finder.sources.CrawlMain",
+      "projectName": "graduate-program-finder",
+      "args": "all --max-pages 20"
     },
     {
       "type": "java",

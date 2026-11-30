@@ -8,7 +8,7 @@
   <artifactId>graduate-program-finder</artifactId>
   <version>1.0.0</version>
   <name>Graduate Program Finder</name>
-  <description>UBC graduate-program crawler, offline search, and student and admin portals.</description>
+  <description>Alumni portal for finding graduate programs at five Canadian universities: per-university crawlers, an offline search index, program fit, and applications.</description>
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

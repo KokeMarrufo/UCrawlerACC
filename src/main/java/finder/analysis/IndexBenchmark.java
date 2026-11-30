@@ -1,11 +1,10 @@
 package finder.analysis;
 
+import finder.AppConfig;
 import finder.index.InvertedIndex;
 import finder.universities.Corpus;
 import finder.universities.SearchDocument;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 
 /**
@@ -15,9 +14,8 @@ import java.util.List;
 public final class IndexBenchmark {
     private IndexBenchmark() {}
 
-    public static void main(String[] args) throws IOException {
-        Path dataDir = Path.of(System.getProperty("finder.data", "data"));
-        Corpus corpus = Corpus.load(dataDir);
+    public static void main(String[] args) {
+        Corpus corpus = Corpus.load(AppConfig.dataDir(), AppConfig.pagesDir());
         System.out.println("Chapter 1: full scan versus inverted index");
         System.out.println("documents: " + corpus.documents().size());
         if (corpus.documents().isEmpty()) {

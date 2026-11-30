@@ -1,46 +1,41 @@
 package finder.crawl;
 
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
-// Saves the scraped programs to a CSV file that opens in Excel.
+/**
+ * Saves programs to a CSV file that opens in Excel.
+ * The file is written to a temporary sibling first and only then moved over the
+ * real catalog, and an empty crawl never replaces a catalog that already has rows.
+ */
 public class CsvWriter {
 
     public static void save(List<Program> programs, String filePath) throws IOException {
-        Path path = Paths.get(filePath);
+        save(programs, Paths.get(filePath));
+    }
 
-        // Create the folder (e.g. "output") if it doesn't exist yet
-        if (path.getParent() != null) {
-            Files.createDirectories(path.getParent());
+    public static void save(List<Program> programs, Path path) throws IOException {
+        if (programs == null || programs.isEmpty()) {
+            throw new IOException("Refusing to write an empty catalog to " + path
+                    + ". The previous file is kept.");
         }
-
-        try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(path, StandardCharsets.UTF_8))) {
-            // BOM so Excel reads the file as UTF-8 (accents, en dashes, etc.)
-            out.print("\uFEFF");
-
-            // Header row: the 4 listing columns, then every detail column
-            List<String> header = new ArrayList<>(Arrays.asList("Specialization", "Program Name", "Faculty", "URL"));
-            header.addAll(DetailScraper.COLUMNS);
-            out.println(toCsvLine(header));
-
-            // One row per program
-            for (Program p : programs) {
-                List<String> row = new ArrayList<>(Arrays.asList(
-                        p.getSpecialization(), p.getName(), p.getFaculty(), p.getUrl()));
-                for (String column : DetailScraper.COLUMNS) {
-                    row.add(p.getDetail(column));
-                }
-                out.println(toCsvLine(row));
+        StringBuilder out = new StringBuilder();
+        // BOM so Excel reads the file as UTF-8 (accents, en dashes, etc.)
+        out.append('\uFEFF');
+        out.append(toCsvLine(Columns.all())).append('\n');
+        for (Program p : programs) {
+            List<String> row = new ArrayList<>(List.of(
+                    p.getSpecialization(), p.getName(), p.getFaculty(), p.getUrl()));
+            for (String column : Columns.stored()) {
+                row.add(p.getDetail(column));
             }
+            out.append(toCsvLine(row)).append('\n');
         }
-
+        AtomicFiles.write(path, out.toString());
         System.out.println("Saved " + programs.size() + " programs to " + path.toAbsolutePath());
     }
 
@@ -48,18 +43,16 @@ public class CsvWriter {
     private static String toCsvLine(List<String> values) {
         List<String> quoted = new ArrayList<>();
         for (String v : values) {
-            quoted.add(csv(v));
+            quoted.add(CsvRows.quote(v));
         }
         return String.join(",", quoted);
     }
 
-    /**
-     * Wraps a value in quotes and escapes inner quotes, so commas inside
-     * program names (e.g. "Ancient Culture, Religion and Ethnicity")
-     * don't break the columns.
-     */
-    private static String csv(String value) {
-        if (value == null) value = "";
-        return "\"" + value.replace("\"", "\"\"") + "\"";
+    /** Reads back the number of data rows, used by tests and the crawl report. */
+    public static int rowCount(Path path) throws IOException {
+        if (!Files.isRegularFile(path)) {
+            return 0;
+        }
+        return Math.max(0, CsvRows.read(path).size() - 1);
     }
 }
