@@ -346,3 +346,9 @@ details[open] summary { margin-bottom: .5rem; }
 .closednote { background: var(--bad-soft); border: 1px solid #f3c4bf; color: #7a1f17; border-radius: 10px; padding: .65rem .8rem; margin: 0 0 .8rem; font-size: .9rem; }
 .closednote.soft { background: var(--warn-soft); border-color: #f4d9a6; color: #6b3f05; }
 .btn[disabled] { opacity: .55; cursor: not-allowed; }
+.similarlist { list-style: none; padding: 0; margin: 0; }
+.similarlist li { padding: .55rem .7rem; border-left: 3px solid var(--brand-2); background: #fafbff; border-radius: 0 8px 8px 0; margin-bottom: .45rem; }
+.similarlist .similarhead { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+.similarlist small { display: block; color: var(--muted); margin-top: .2rem; }
+.simpill { text-transform: none; }
+.simpill.close { background: #e3f6ea; color: #17643a; }

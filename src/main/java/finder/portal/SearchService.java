@@ -213,6 +213,11 @@ public final class SearchService {
         return document == null ? List.of() : FrequencyCount.topWords(document.text(), k);
     }
 
+    /** The closest programs at the other universities ("Same program at other universities"). */
+    public List<finder.match.SimilarPrograms.Match> similarPrograms(String docId) {
+        return engine.get().corpus().similarPrograms().similarTo(docId);
+    }
+
     public List<SearchFrequency.Entry> trending(int k) {
         return searchFrequency.trending(k);
     }

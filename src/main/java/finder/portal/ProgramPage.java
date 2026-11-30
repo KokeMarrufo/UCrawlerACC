@@ -6,7 +6,6 @@ import finder.index.FrequencyCount;
 import finder.match.ProgramFit;
 import finder.portal.Views.Page;
 import finder.regex.PatternFinder;
-import finder.text.Tokens;
 import finder.universities.ProgramProfile;
 import finder.universities.SearchDocument;
 
@@ -28,7 +27,10 @@ final class ProgramPage {
                  PatternFinder.Facts facts, List<FrequencyCount.WordCount> topWords,
                  ApplicationStore.Application existing, Map<String, String> form,
                  Map<String, String> errors, Map<String, Integer> termCounts, String backQuery, List<String> startTerms,
-                 LocalDate today) {}
+                 LocalDate today, List<Similar> similar) {}
+
+    /** A similar program at another university, with its university's name and whether it is closed. */
+    record Similar(finder.match.SimilarPrograms.Match match, String universityName, boolean closed) {}
 
     static String render(Page page, Model m) {
         Program p = m.program();
@@ -108,6 +110,8 @@ final class ProgramPage {
         }
         out.append("</section>");
 
+        out.append(similarSection(m));
+
         SearchDocument doc = m.document();
         out.append("<section class=\"card provenance\"><h2>Where this comes from</h2><dl class=\"facts\">");
         fact(out, "Text source", doc.source().label());
@@ -156,11 +160,14 @@ final class ProgramPage {
                 out.append("<p class=\"form-error\" role=\"alert\">").append(escape(m.errors().get(ApplicationStore.FORM_ERROR)))
                         .append("</p>");
             }
-            List<String> nameWords = Tokens.queryTerms(m.program().getName());
-            String similar = String.join(" ", nameWords.subList(0, Math.min(3, nameWords.size())));
-            return out.append("<button class=\"btn primary block\" type=\"button\" disabled>Applications closed</button>")
-                    .append("<p class=\"small\"><a href=\"").append(escape("/app?q=" + encode(similar) + "&sort=fit&openOnly=on"))
-                    .append("\">Find similar programs that are still open →</a></p></section>").toString();
+            out.append("<button class=\"btn primary block\" type=\"button\" disabled>Applications closed</button>");
+            long open = m.similar().stream().filter(s -> !s.closed()).count();
+            if (open > 0) {
+                out.append("<p class=\"small\"><a href=\"#similar\">").append(open)
+                        .append(open == 1 ? " similar program at another university is" : " similar programs at other universities are")
+                        .append(" still open ↓</a></p>");
+            }
+            return out.append("</section>").toString();
         }
         Map<String, String> v = m.form();
         Map<String, String> e = m.errors();
@@ -213,6 +220,42 @@ final class ProgramPage {
      * Values with the words around them. Past dates are labelled, or left out with a count when
      * {@code hidePast} is set (old intake dates on a page are noise, an old deadline is a warning).
      */
+    /**
+     * "Same program at other universities": the closest pages at the other schools by cosine
+     * similarity of their word-frequency vectors, with the shared topics that explain each match.
+     */
+    static String similarSection(Model m) {
+        StringBuilder out = new StringBuilder("<section class=\"card similar\" id=\"similar\"><h2>Same program at other ")
+                .append("universities <span class=\"how\" tabindex=\"0\" title=\"Each page is a vector of word counts weighted ")
+                .append("by how rare the word is across all pages (words on most pages, and each university's page template, ")
+                .append("count for nothing). The percentage is the cosine similarity of the two pages, combined with the ")
+                .append("similarity of the program names.\">how?</span></h2>");
+        if (m.similar().isEmpty()) {
+            return out.append("<p class=\"muted\">No program at the other four universities is close to this one.</p></section>")
+                    .toString();
+        }
+        out.append("<ul class=\"similarlist\">");
+        for (Similar s : m.similar()) {
+            var match = s.match();
+            out.append("<li><div class=\"similarhead\"><span class=\"uni-badge u-").append(escape(match.universityId()))
+                    .append("\">").append(escape(s.universityName())).append("</span> <a href=\"")
+                    .append(escape("/program?id=" + encode(match.docId())
+                            + (m.backQuery().isBlank() ? "" : "&q=" + encode(m.backQuery()))))
+                    .append("\">").append(escape(match.name())).append("</a> <span class=\"pill simpill")
+                    .append(match.percent() >= 40 ? " close" : "").append("\" title=\"Page text ")
+                    .append(Math.round(match.pageScore() * 100)).append("% alike, program name ")
+                    .append(Math.round(match.nameScore() * 100)).append("% alike\">").append(match.percent())
+                    .append("% ").append(match.percent() >= 40 ? "close match" : "related").append("</span>")
+                    .append(s.closed() ? " <span class=\"pill muted\">closed</span>" : "").append("</div>");
+            if (!match.sharedTopics().isEmpty()) {
+                out.append("<small>Both pages focus on ").append(escape(String.join(", ", match.sharedTopics())))
+                        .append("</small>");
+            }
+            out.append("</li>");
+        }
+        return out.append("</ul></section>").toString();
+    }
+
     /** One line per fee label: "Application fee $120.75 · $168.25"; where it came from is in the tooltip. */
     private static void feeList(StringBuilder out, List<PatternFinder.FeeLine> lines) {
         if (lines.isEmpty()) {

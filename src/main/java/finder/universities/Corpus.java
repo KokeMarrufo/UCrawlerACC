@@ -47,6 +47,7 @@ public final class Corpus {
     private final Map<String, String> namesById = new LinkedHashMap<>();
     private final Map<String, PatternFinder.Facts> facts = new ConcurrentHashMap<>();
     private final Map<String, ProgramProfile> profiles = new ConcurrentHashMap<>();
+    private volatile finder.match.SimilarPrograms similar;
 
     private Corpus(List<UniversitySource> universities, List<Program> programs, List<SearchDocument> documents,
                    List<String> warnings) {
@@ -271,6 +272,24 @@ public final class Corpus {
             return PatternFinder.extractFacts("");
         }
         return facts.computeIfAbsent(docId, id -> PatternFinder.extractFacts(document.text()));
+    }
+
+    /**
+     * Word-frequency vectors of every page for "Same program at other universities", built on first
+     * use (about 0.2 s for the bundled 406 pages) and kept for the life of this corpus.
+     */
+    public finder.match.SimilarPrograms similarPrograms() {
+        finder.match.SimilarPrograms built = similar;
+        if (built == null) {
+            synchronized (this) {
+                built = similar;
+                if (built == null) {
+                    built = new finder.match.SimilarPrograms(documents, index);
+                    similar = built;
+                }
+            }
+        }
+        return built;
     }
 
     public ProgramProfile profile(String docId) {

@@ -86,7 +86,7 @@ public final class FrequencyCount {
         Map<String, Integer> counts = new HashMap<>();
         String prose = text == null ? "" : WEB_ADDRESS.matcher(text).replaceAll(" ");
         for (String word : Tokens.words(prose)) {
-            if (word.length() > 2 && !Tokens.isStopword(word) && !PAGE_STOPWORDS.contains(word) && !URL_PIECES.contains(word)) {
+            if (isTopicWord(word)) {
                 counts.merge(word, 1, Integer::sum);
             }
         }
@@ -101,6 +101,15 @@ public final class FrequencyCount {
         Comparator<WordCount> order = Comparator.comparingInt(WordCount::count)
                 .thenComparing(Comparator.comparing(WordCount::word).reversed());
         return BinaryHeap.of(all, order).popTop(k);
+    }
+
+    /**
+     * True for a word that can say what a page is about: three letters or more, not a stopword, not a
+     * word every program page uses ("program", "deadline"), not a piece of a web address.
+     */
+    public static boolean isTopicWord(String word) {
+        return word != null && word.length() > 2 && !Tokens.isStopword(word) && !PAGE_STOPWORDS.contains(word)
+                && !URL_PIECES.contains(word);
     }
 
     /** How often each folded word appears as the letters of a course code. */

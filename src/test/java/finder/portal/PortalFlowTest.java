@@ -206,6 +206,8 @@ class PortalFlowTest {
         assertEquals(200, program.statusCode());
         assertTrue(program.body().contains("Your search “computer science” on this page"));
         assertTrue(program.body().contains("From the official page"));
+        assertTrue(program.body().contains("id=\"similar\""), "same program at other universities, on the same page");
+        assertFalse(program.body().contains("Find similar programs"), "the old name-words link is gone");
 
         assertTrue(program.body().contains("data-spell=\"/api/spell\""), "the statement box checks spelling as you type");
         HttpResponse<String> spell = ana.post("/api/spell", Map.of("text", "I want to deepen my knowlege of reserch."));

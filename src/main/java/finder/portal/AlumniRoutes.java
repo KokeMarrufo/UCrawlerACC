@@ -95,10 +95,16 @@ final class AlumniRoutes {
         }
         LocalDate today = AppConfig.today();
         ApplicationStore.Application existing = user.isAdmin() ? null : applications.active(user.username(), id);
+        java.util.List<ProgramPage.Similar> similar = new java.util.ArrayList<>();
+        for (finder.match.SimilarPrograms.Match match : search.similarPrograms(id)) {
+            var profile = corpus.profile(match.docId());
+            similar.add(new ProgramPage.Similar(match, corpus.universityName(match.universityId()),
+                    profile != null && profile.closed(today)));
+        }
         ProgramPage.Model model = new ProgramPage.Model(program, document, corpus.profile(id),
                 corpus.universityName(program.getUniversityId()), corpus.facts(id), search.topWords(id, 12),
                 existing, form, errors == null ? Map.of() : errors, termCounts, q,
-                FieldValidator.upcomingTerms(today, 6), today);
+                FieldValidator.upcomingTerms(today, 6), today, similar);
         Web.html(c.ex, errors == null || errors.isEmpty() ? 200 : 422,
                 ProgramPage.render(c.page(program.getName(), "search"), model));
     }
