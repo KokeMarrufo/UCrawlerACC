@@ -55,6 +55,7 @@ public final class SimilarPrograms {
     private final Map<String, Double> nameNorms = new HashMap<>();
     private final Map<String, List<String>> seeds = new HashMap<>();
     private final Map<String, List<Match>> cache = new ConcurrentHashMap<>();
+    private final Map<String, List<String>> topicCache = new ConcurrentHashMap<>();
     private final long buildNanos;
 
     public SimilarPrograms(List<SearchDocument> docs, InvertedIndex index) {
@@ -201,6 +202,13 @@ public final class SimilarPrograms {
      * vector the similarity uses) that the page repeats at least twice, leaving out paperwork words.
      */
     public List<String> topics(String docId, int k) {
+        if (docId == null || !vectors.containsKey(docId)) {
+            return List.of();
+        }
+        return topicCache.computeIfAbsent(docId + "|" + k, key -> computeTopics(docId, k));
+    }
+
+    private List<String> computeTopics(String docId, int k) {
         Map<String, Double> vector = vectors.get(docId);
         if (vector == null) {
             return List.of();
