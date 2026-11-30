@@ -227,7 +227,8 @@ public final class SimilarPrograms {
             int limit = pool == repeated ? k : Math.min(k, 3);
             while (!heap.isEmpty() && out.size() < limit) {
                 String word = heap.pop().getKey();
-                if (readsAsWord(word, text)) {
+                // A word named once must at least be a full word ("geo" in "Geo-Environmental" is not).
+                if ((pool == repeated || word.length() >= 5) && readsAsWord(word, text)) {
                     out.add(word);
                 }
             }
