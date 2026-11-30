@@ -94,7 +94,49 @@ The patterns are fixed in code (users never supply a regex), use bounded quantif
 There is no separate page. The *Fits my budget* panel on the results page adds filters to the same search: tuition cap, domestic or international fees, level, format, delivery, and "still taking applications". `SearchService` runs the keyword search, then `ProgramFit.evaluate` drops matches that fail a hard filter (the result line says how many, and why: "left out 12 over budget, 3 deadline passed"). The *Fits my budget* sort orders by matched query words first, then `fit = 0.45·interest + 0.30·cost + 0.15·deadline + 0.10·admission`, where interest = `0.4·hits/maxHits + 0.3·phrase + 0.3·name`. The weights are renormalised when there are no search words: filters with an empty query list every program that fits. Unknown values score 0.5 and are flagged, not hidden. *Why this rank?* shows each component, and a small "Compare universities" table summarises the best match per university.
 
 **What happens with a past deadline?**
-Only the catalog deadline column decides. If both the domestic and the international deadline have passed, the program page says so, disables Apply and links to similar open programs. The server also refuses the POST with 422 ("Applications for this program closed on …"), so an old tab cannot submit. A past date that only appears in the page text gives a warning, not a block, because page text can describe last year's cycle.
+Only the catalog deadline column decides. If both the domestic and the international deadline have passed, the program page says so, disables Apply and points to the same program at other universities that are still open (the list below). The server also refuses the POST with 422 ("Applications for this program closed on …"), so an old tab cannot submit. A past date that only appears in the page text gives a warning, not a block, because page text can describe last year's cycle.
+
+## Same program at other universities
+
+**How does the program page find "the same program" elsewhere?**
+`SimilarPrograms` turns each page into a hash map word → weight, weight = (1 + ln tf) · ln(N/df). tf is the page's own count (frequency count) and df is how many pages contain the word, read from the inverted index. Candidates are only the pages at other universities that appear in the postings of the page's 25 heaviest words and its name words, so we never score all 406 pages. The score is 0.65 · cosine of the page vectors + 0.35 · cosine of the program-name vectors. The best results are popped from our binary heap, at most two per university and five in total, and cached.
+
+**Why cosine with IDF weighting and not just counting shared words?**
+Raw counts are dominated by words every page has: "tuition", "graduate", "deadline". The IDF factor ln(N/df) makes such words weigh almost nothing, and words that are rare across the corpus but frequent on this page ("geotechnical", "astrophysics") decide. Cosine divides by both vector lengths, so a long Toronto page is not "more similar" just because it has more words. Three more filters keep boilerplate out: stopwords, words on more than half of one university's own pages (its page template, e.g. UBC's "enrolment", "installment"), and degree abbreviations such as *meng* or *mph*.
+
+**Does it work on the real data?**
+UBC *Civil Engineering MEng* → McGill *Civil Engineering (M.Sc.)* 52%, Windsor *Civil Engineering* 47%, Toronto MEng and MASc *Civil* 42% each, Alberta *Civil and Environmental (Construction)* 41%. Toronto *MSc Computer Science* → McGill CS M.Sc. and Ph.D. 60%, UBC 49%, Windsor 45%. Windsor *Applied Computing (MAC)* → Toronto *MScAC* 47%. Weak case: Toronto's *Master of Public Health* only finds Alberta *AI and Health* (26%), because no other university's public-health page is in our data; the list then says "related", not "close match" (below 40%).
+
+**Cost?**
+Building every vector is one pass over the words: 206 ms for 406 pages, once per corpus load. A lookup is O(c · d) for c candidates and d distinct words, 1–7 ms, then a map hit. All 408 lookups take 288 ms in total.
+
+## Statement overlap check (advisor desk)
+
+**What does the badge mean?**
+`OverlapChecker` compares every application's statement with the other applicants' statements and with its program's page. "95% overlap with APP-00001 (Priya Shah, sent earlier)" means 95% of this statement's words appear, in the same order, in Priya's statement: the longest common subsequence (LCS) of the two word lists divided by this statement's length. "Copies the program page: 50 words (76%)" means 50 of its words sit inside passages of at least 8 words copied verbatim from the page.
+
+**Why LCS rather than edit distance?**
+Edit distance answers "how many changes turn A into B", which grows with the length difference and with every rewritten sentence; a statement that copies half of another and adds its own half scores as "far". LCS counts what the two share in order, which is exactly what survives when someone copies and lightly rewords. It is the same Chapter 5 dynamic program, kept to two rows: O(n·m) time, O(m) space; 1.9 ms for two 400-word statements.
+
+**Why not LCS against the program page too?**
+The page is 300–3,000 words long, so the LCS of any statement with it is inflated by common words in order ("the … of … and … program"). For the page we only count verbatim runs: a longest-common-substring DP (also two rows) records every maximal run of ≥ 8 words, the longest first.
+
+**How do you avoid false alarms?**
+Two independent statements share phrases such as "the Master of Data Science at UBC" (7 words). The rules require a copied run: flag another applicant at a run of ≥ 20 words, or at ≥ 50% LCS with a run of ≥ 8 words; flag the page at ≥ 15 copied words. A pasted link counts as one word, so a long URL cannot fake a passage. The demo alumnus's own statement gets no badge, and a test checks that a statement sharing only the program name is not flagged.
+
+**Why KMP (or Boyer–Moore) for the highlight?**
+The DP tells us which word runs were copied; to highlight them we have to find every place each run occurs in the statement, also when it appears twice. `StatementOverlap.findAll` is Knuth–Morris–Pratt over word tokens: O(n + p), never re-reads a word, and handles overlapping matches. Boyer–Moore skips faster on long alphabets of characters, but our "alphabet" is words and the patterns are short phrases, so KMP's linear guarantee is simpler and enough. Each token keeps its character offsets, so the matches become `<mark>` ranges in the original text.
+
+**Doesn't comparing every pair cost O(N² · n · m)?**
+It would: 200 statements of 400 words is 19,900 pairs ≈ 38 s. Both flags need a run of ≥ 8 words, so first a hash map of every statement's 8-word shingles picks the pairs that share one; only those pay for the DP. The same 200 statements take 109 ms; the four demo applications 13 ms. Statements never change, so each pair result is cached, and the desk compares with at most the 200 newest statements.
+
+**Where do the demo applications come from?**
+`DemoApplications` adds three fictional applicants through the normal `ApplicationStore.submit` validation when the portal starts (not in tests). Each is added only if that applicant has never applied to that program, so restarting adds nothing and the one-application-per-program rule is untouched. `-Dfinder.seedDemo=false` turns it off.
+
+## Topic hints on the apply form
+
+**Where do the topics come from, and is it a new algorithm?**
+No new algorithm. They are the same page vectors as above: the page's own word counts (frequency count) weighted by rarity from the inverted index, ranked by count × √idf, minus fees/admissions words, course codes and words that only appear inside links, one per rough stem ("computer", "computing", "computation" are one topic), at most six. The existing `/api/spell` request (same sign-in and CSRF rules, debounced 350 ms in `app.js`) takes the program id and returns which topics the statement mentions; matching is a hash-set lookup of the statement's words and stems, 0.04 ms for 2,000 characters. Topics are computed once per program and cached.
 
 ## Portal and security
 

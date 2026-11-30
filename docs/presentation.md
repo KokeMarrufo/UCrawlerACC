@@ -72,6 +72,10 @@
 
 "Your search words are counted on this page, and these are its most frequent topics, again from a heap."
 
+*Scroll to "Same program at other universities".*
+
+"Each page is a word-count vector weighted by rarity from the index. Cosine similarity finds Alberta's data-science certificates here, and civil programs at all four for UBC Civil."
+
 ### 5:30 – 6:30 · Apply: validation and statement spell check — `[[owner of applications]]`, `[[owner of spell check]]`
 
 *In the Apply form, type `alex@` in Email and `5.2` in GPA.*
@@ -80,7 +84,7 @@
 
 *In "Why this program?", type `I want to deepen my knowlege of applied reserch.`*
 
-"The **statement is spell-checked** as you type, with the same vocabulary, trie and edit distance as the search box. *knowlege* and *reserch* are underlined; the fix is one click. Names and endings like *worked* are left alone, and a fix must appear on the pages more than once, so a one-off typo on a university page is never offered."
+"The **statement is spell-checked** as you type, with the same vocabulary, trie and edit distance as the search box. *knowlege* and *reserch* are underlined; the fix is one click, and names are left alone. The line below says which of the program's main topics you mention."
 
 *Click the fixes, choose a term, submit.*
 
@@ -90,7 +94,7 @@
 
 *Switch to the advisor tab.*
 
-"Advisors accept or reject each application with a note, and the alumnus sees the status change."
+"Advisors accept or reject each application with a note. Omar's statement repeats Priya's: longest common subsequence over words gives 95%, and KMP highlights the copied passage."
 
 *Point at Program data.*
 
@@ -102,7 +106,7 @@
 
 ### 7:45 – 8:30 · Quality and close — `[[speaker 1]]`
 
-"Behind this are 219 JUnit tests: every data structure, the regex patterns, the crawler against a fake site, and the full alumni journey over HTTP, plus tests that fail if a page is named after a course feature or feature code uses a library sort. Passwords use PBKDF2, forms carry CSRF tokens, and errors never show a stack trace. Thank you; we're happy to take questions."
+"Behind this are 235 JUnit tests: every data structure, the regex patterns, the crawler against a fake site, and the full alumni journey over HTTP, plus tests that fail if a page is named after a course feature or feature code uses a library sort. Passwords use PBKDF2, forms carry CSRF tokens, and errors never show a stack trace. Thank you; we're happy to take questions."
 
 ---
 
@@ -111,7 +115,7 @@
 1. Landing → *Create alumni account* → bad email, month, password → *Sign in* as `alumni`.
 2. Search page → type `mach` → type `machne lea` → search `enginering` → *Search for enginering anyway*.
 3. Search `data science` → open *Why this rank?* on card 1 → sort *Best value* → open *Fits my budget*: `20000`, domestic, Master's, *Deadline not passed yet* → *Apply filters* → *Compare universities*.
-4. Open *Master of Data Science (MDS)* → facts → topics.
+4. Open *Master of Data Science (MDS)* → facts → topics → *Same program at other universities*.
 5. Apply: bad email and GPA → fix → statement `I want to deepen my knowlege of applied reserch.` → click the two fixes → choose a term → submit.
-6. Advisor tab → accept the application → *Program data* → *Start crawl* for Windsor. To make it shorter, start the portal with `-Dfinder.maxPages=5`.
+6. Advisor tab → open Omar Haddad's flagged statement → accept the application → *Program data* → *Start crawl* for Windsor. To make it shorter, start the portal with `-Dfinder.maxPages=5`.
 7. (If asked) alumnus tab → *My applications* shows *Accepted*.

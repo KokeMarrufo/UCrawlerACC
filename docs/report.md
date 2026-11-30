@@ -48,16 +48,22 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 | Regex pattern finding | `finder.regex.PatternFinder` | Jorge Marrufo (per the brief: dates, URLs, phones, emails, prices) / `[[OWNER]]` |
 | Corpus | `finder.universities.Corpus`, `SearchDocument`, `ProgramProfile` | `[[OWNER]]` |
 | Fits my budget (recommendation in search) | `finder.match.ProgramFit` | `[[OWNER]]` |
+| Same program at other universities (program page) | `finder.match.SimilarPrograms`; `ProgramPage.similarSection` | `[[OWNER]]` |
+| Statement overlap check (advisor desk) | `finder.text.StatementOverlap`; `finder.portal.OverlapChecker`, `DemoApplications`; `AdminPage.overlapBadges` | `[[OWNER]]` |
+| Topic hints (apply form) | `finder.match.TopicHints`, `SimilarPrograms.topics`; `/api/spell` in `ApiRoutes`; `app.js` | `[[OWNER]]` |
 | Portal | `finder.portal.PortalServer` (routing), route handlers `AccountRoutes`, `AlumniRoutes`, `AdvisorRoutes`, `ApiRoutes`, page views `LandingPage`, `SearchPage`, `ProgramPage`, `ApplicationsPage`, `AdminPage` with shared `Views`; `SearchService`, `Web`, `AuthStore`, `SessionManager`, `LoginThrottle`, `ApplicationStore`, `CrawlService`; `src/main/resources/web/app.js`, `app.css` | `[[OWNER]]` |
 | Configuration, timing | `finder.AppConfig`, `finder.analysis.IndexBenchmark` | `[[OWNER]]` |
-| Tests | `src/test/java/finder/**` (219 tests) | `[[OWNER(S)]]` |
+| Tests | `src/test/java/finder/**` (235 tests) | `[[OWNER(S)]]` |
 
 ## 3. Additional features (beyond the required list)
 
 - **Five universities in one search.** One adapter module per university behind the `UniversitySource` interface. The portal filters by university and shows per-university result counts.
 - **Fits my budget (recommendation inside search).** On the results page, alumni can open *Fits my budget* and set a tuition cap, residency (domestic or international fees), level, format, delivery, and whether the program must still be taking applications. The same search is then filtered, and the result line says how many matches were left out and why. The *Fits my budget* sort orders by matched words first, then `0.45·interest + 0.30·cost + 0.15·deadline + 0.10·admission`, with the breakdown under *Why this rank?* and a small per-university comparison. Filters without search words list every program that fits. Unknown values score 0.5 and are flagged rather than hidden.
 - **Spelling help in the application statement.** While the "Why this program?" statement is typed, likely typos get a wavy underline and a one-click fix, using the same vocabulary, trie and edit distance as search (`/api/spell`).
-- **Closed programs.** When a program's catalog deadline has passed, the program page says so, disables Apply and links to similar open programs; the server refuses the submission too.
+- **Same program at other universities.** The program page lists the closest programs at the other four universities (at most two per university, five in all) with a match percentage and the topics both pages focus on, e.g. UBC *Civil Engineering MEng* → McGill *Civil Engineering (M.Sc.)* 52%, Windsor *Civil Engineering* 47%, Toronto *MEng* and *MASc Civil* 42% each, Alberta *Civil and Environmental (Construction)* 41%.
+- **Statement overlap check.** On the advisor desk, an application whose statement largely repeats another applicant's, or copies passages from the program's own page, gets a badge in the Applications table ("95% overlap with APP-00001 (Priya Shah, sent earlier)", "Copies the program page: 50 words (76%)"), and the copied passages are highlighted inside the collapsible statement. Three demo applications (one copy, one lifted from the Windsor MAC page) are added on start-up so the demo shows it; they are added only once.
+- **Topic hints.** Under the statement box, next to the spelling help, the apply form says which of the program's main topics the statement already mentions ("You mention 3 of this program's 4 main topics (computer, networks, systems). Not yet: analysis.").
+- **Closed programs.** When a program's catalog deadline has passed, the program page says so, disables Apply and points to the same program at other universities that are still open; the server refuses the submission too.
 - **Best-value sort.** Search results can be ordered by value (tuition, minimum time, offer rate) within the closest matches.
 - **Applications.** Alumni apply once per program, track the status and can withdraw. Advisors accept, reject or mark an application under review, with an optional note.
 - **Advisor data refresh.** Advisors recrawl one university in the background, see progress, and can cancel. Cached pages are only replaced by successful fetches.
@@ -85,6 +91,9 @@ n = programs/pages (408), V = vocabulary words (10,363), m = word length, k = re
 | Regex pattern finding | Patterns for deadlines, dates, money (one line per fee label, from the fee noun before or after the amount), emails, phones, URLs (no social-media accounts), GPA requirements and language tests run over each page's text; computed once per page and cached | O(L) per pattern per page, once per corpus load | Turns unstructured page text into facts alumni actually need | `PatternFinder`, `Corpus.facts` |
 | Fits my budget | Hard filters over the search matches, weighted score, the ranking heap, per-university summary | O(h) to filter and score + the ranking heap | Transparent and explainable; it narrows the same search instead of being a separate tool | `ProgramFit`, `SearchService` |
 | Data refresh | One immutable `Engine` (index, AVL, trie, spell checker) in an `AtomicReference`, replaced with one `set` after a crawl | Rebuild O(total words) off the request path; swap O(1) | Searches in progress finish on the old data; no locks on the read path | `SearchService`, `CrawlService` |
+| Same program at other universities | Per page a `HashMap` word → weight, weight = (1 + ln tf) · ln(N/df) with tf from the page's counts and df from the inverted index; stopwords, generic name words, degree abbreviations and each university's template words (on > 50% of its pages) count for nothing. Candidates = pages at other universities in the postings of the page's 25 heaviest words and its name words. Score = 0.65 · cosine(page vectors) + 0.35 · cosine(name vectors); top results popped from the binary heap, at most 2 per university; shared topics = top 3 by weight product (words both pages repeat) | Build O(total words) once, 206 ms for 406 pages; a lookup O(c · d) for c candidates and d distinct words per page, 1–7 ms, then cached | Rarity weighting stops "tuition" or "graduate" from deciding; cosine ignores page length; the index limits the candidates | `SimilarPrograms`, `Corpus.similarPrograms`, `ProgramPage` |
+| Statement overlap check | Statements as word tokens (a link or e-mail is one token). Applicant vs applicant: longest common subsequence over words with two DP rows; copied passages: longest-common-substring DP (two rows) keeping maximal runs of ≥ 8 words, longest first. Flag at a run ≥ 20 words, or ≥ 50% LCS share with a run ≥ 8; against the program page, ≥ 15 copied words. A `HashMap` of every statement's 8-word shingles picks the pairs that share a passage, so only they pay for the DP; each pair is cached. KMP over words finds every occurrence of each copied run to highlight it | LCS O(n·m) time, O(m) space; KMP O(n + p); shingles O(total words). Demo desk 13 ms; 200 statements of 400 words: 109 ms first load vs ≈ 38 s comparing all 19,900 pairs (1.9 ms each); cached reload 96 ms | LCS measures shared wording in order, which reworded copies keep; the run rule stops short shared phrases ("the Master of Data Science at UBC") from raising alarms | `StatementOverlap`, `OverlapChecker`, `AdminPage` |
+| Topic hints | The page's word counts weighted by inverted-index rarity (the similar-programs vectors), fees/admissions words, course codes and words seen only inside links removed; one topic per rough stem; mentioned = hash-set lookup of the statement's words and stems | Topics O(d log d) once per program, then cached (0.6 ms uncached); a hint O(statement words), 0.04 ms for 2,000 characters | Reuses frequency counts and the index; no new algorithm, just a filter that keeps subject words | `TopicHints`, `SimilarPrograms.topics`, `ApiRoutes.apiSpell`, `app.js` |
 | Sessions and throttle | `ConcurrentHashMap` sessions; sliding-window `ArrayDeque` of failure times per user and per IP | O(1) per request; O(failures in the window) | Thread-safe under the JDK server's worker pool | `SessionManager`, `LoginThrottle` |
 
 **Coverage is uneven: Toronto 157, Alberta 120, UBC 61, Windsor 45, McGill 25.** These counts are what each university publishes in a form we could crawl, not how many programs each university has.
@@ -104,7 +113,7 @@ We did not pad the small universities with guessed data. Closing the gap needs a
 
 ## 5. Features in the alumni flow (with screenshots)
 
-Every feature appears where an alumnus would need it; no page, tab or menu item is named after a course feature. A test (`PortalFlowTest.noPageOrNavItemIsNamedAfterACourseFeature`) fails the build if one is added. The only explanations are a small "Why this rank?" disclosure on result cards and a "how?" tooltip beside the page facts.
+Every feature appears where an alumnus would need it; no page, tab or menu item is named after a course feature. A test (`PortalFlowTest.noPageOrNavItemIsNamedAfterACourseFeature`) fails the build if one is added. The only explanations are a small "Why this rank?" disclosure on result cards and "how?" tooltips beside the page facts and the similar programs.
 
 | Required feature | Where the alumnus meets it | Screenshot |
 |---|---|---|
@@ -119,11 +128,11 @@ Every feature appears where an alumnus would need it; no page, tab or menu item 
 | Regex validation | Sign-up and application forms, field by field as you type, repeated on the server; advisor desk data check | `screenshots/01-landing-inline-signup-validation.png`, `10-apply-inline-validation.png`, `11-server-side-recheck.png` |
 | Regex pattern finding | *From the official page* on the program page (deadlines, fees, dates, requirements, email, phone), requirement chips and the deadline on result cards, and the deadline used by *Fits my budget* | `screenshots/09-…`, `07-…`, `13-results-fits-my-budget.png` |
 
-Other screenshots: `12-application-submitted.png`, `14-my-applications.png`.
+Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17-program-page-same-program-elsewhere.png` (same program at other universities), `18-advisor-desk-statement-overlap.png` (overlap badges and highlighted passages), `19-apply-topic-hints.png` (topic hints under the statement).
 
 ## 6. Testing
 
-`mvn test` runs 219 JUnit 5 tests in about 15 seconds, with no network access:
+`mvn test` runs 235 JUnit 5 tests in about 15 seconds, with no network access:
 
 | Test class | Covers |
 |---|---|
@@ -137,9 +146,12 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`.
 | `sources.SourcesTest` | The five adapters and their id prefixes, which links count as program pages, JavaScript listings reported rather than crawled, title/description extraction and stable ids, splitting the combined export per university |
 | `universities.CorpusTest` | The bundled 408 programs and ≥ 400 pages load with no warnings; index and full scan agree |
 | `match.ProgramFitTest` | The score formula, interest coverage, budget/deadline/delivery/format filters, unknown tuition flagged, misspelled interests corrected, international tuition, per-university summary, form errors |
+| `match.SimilarProgramsTest` | Cosine ranking on a synthetic three-university corpus, template words and degree abbreviations ignored, limits and cache; on the bundled data, UBC Civil matches civil programs, Toronto CS has ≥ 3 CS matches, Windsor MAC's top match is Toronto MScAC, no paperwork word as a shared topic; topics are subject words |
+| `match.TopicHintsTest` | Stems, one topic per stem, mentioned vs not yet |
+| `text.StatementOverlapTest` | LCS values, KMP with overlapping matches, copied runs, no flag for a shared program name, a copied statement flagged with its share, links as one token, highlights mapped back to characters |
 | `portal.PortalStoresTest` | Hashed accounts and duplicates, retired default passwords, malformed lines, session idle and absolute expiry, throttle, one application per program (also under concurrent submissions), allowed decision steps, legacy file migration |
 | `portal.SearchServiceTest` | Ranking, auto-correct, alternatives, phrase-aware completion, bounded value sort, *Fits my budget* filters, exclusions, fit order and browsing without words, closed programs, facts on cards |
-| `portal.PortalFlowTest` | The full alumni and advisor journey over HTTP; no feature-named pages; CSRF (forms, `/api/validate`, `/api/spell`); throttle; 404/405/401/413; 500 with a reference id (logged, not printed); duplicate and stale-tab applications; closed programs refused; unknown university filter; session expiry; background crawl |
+| `portal.PortalFlowTest` | The full alumni and advisor journey over HTTP; no feature-named pages; CSRF (forms, `/api/validate`, `/api/spell`); throttle; 404/405/401/413; 500 with a reference id (logged, not printed); duplicate and stale-tab applications; overlap badges and highlights on the advisor desk and idempotent demo seeding; topic hints on the apply form and in `/api/spell`; closed programs refused; unknown university filter; session expiry; background crawl |
 | `portal.ViewsTest` | Times shown in Toronto time, tab titles at most 60 characters |
 | `crawl.RobotsTest` | robots.txt groups, longest-match Allow/Disallow, wildcards, crawl delay, unreachable robots.txt |
 | `OwnDataStructuresTest` | Feature code uses the project's own sorting and ranking (no `Collections.sort`, `List.sort`, `Arrays.sort`, `sorted()`, `PriorityQueue`, `TreeMap`, `TreeSet`) |
