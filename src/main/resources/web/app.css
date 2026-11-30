@@ -355,3 +355,5 @@ details[open] summary { margin-bottom: .5rem; }
 .pill.overlap { text-transform: none; background: #fdecec; color: #8a1c1c; margin-bottom: .3rem; }
 mark.copied { background: #ffe1a8; color: inherit; border-radius: 3px; padding: 0 .1rem; }
 details.flagged > summary { color: #8a1c1c; }
+.topichint { margin: .35rem 0 0; color: var(--muted, #5b6474); }
+.topichint b { color: var(--ink, #1d2433); font-weight: 600; }

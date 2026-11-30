@@ -209,6 +209,7 @@
     wrap.appendChild(backdrop);
     wrap.appendChild(area);
     var note = document.getElementById(area.id.replace(/^f-/, "e-") + "-spell");
+    var topicLine = document.getElementById(area.id.replace(/^f-/, "e-") + "-topics");
     var issues = [], lastText = null;
 
     function paint() {
@@ -273,14 +274,40 @@
       });
     }
 
+    // "You mention 2 of this program's 6 main topics (data, statistics). Not yet: linguistics."
+    function renderTopics(topics, text) {
+      if (!topicLine || !topics) return;
+      var all = topics.mentioned.concat(topics.missing);
+      topicLine.textContent = "";
+      function bold(words) {
+        var b = document.createElement("b");
+        b.textContent = words.join(", ");
+        return b;
+      }
+      if (!text.trim()) {
+        topicLine.appendChild(document.createTextNode("This program's main topics: "));
+        topicLine.appendChild(bold(all));
+        topicLine.appendChild(document.createTextNode("."));
+      } else if (!topics.mentioned.length) {
+        topicLine.appendChild(document.createTextNode("None of this program's main topics yet: " + all.join(", ") + "."));
+      } else {
+        topicLine.appendChild(document.createTextNode("You mention " + topics.mentioned.length + " of this program's "
+          + all.length + " main topics ("));
+        topicLine.appendChild(bold(topics.mentioned));
+        topicLine.appendChild(document.createTextNode(")." + (topics.missing.length
+          ? " Not yet: " + topics.missing.join(", ") + "." : "")));
+      }
+    }
+
     var check = debounce(function () {
       var text = area.value;
       if (text === lastText) return;
       lastText = text;
-      if (text.trim().length < 3) { issues = []; render(); return; }
+      if (text.trim().length < 3 && !topicLine) { issues = []; render(); return; }
       var body = new URLSearchParams();
       body.set("text", text);
       body.set("csrf", csrfOf(area));
+      if (area.dataset.program) body.set("program", area.dataset.program);
       fetch(area.dataset.spell, {
         method: "POST",
         credentials: "same-origin",
@@ -289,8 +316,9 @@
       }).then(function (r) { return r.ok ? r.json() : null; })
         .then(function (result) {
           if (!result || area.value !== text) return;
-          issues = result.issues;
+          issues = text.trim().length < 3 ? [] : result.issues;
           render();
+          renderTopics(result.topics, text);
         })
         .catch(function () { /* spelling help is optional */ });
     }, 350);

@@ -219,6 +219,20 @@ class PortalFlowTest {
         assertEquals(403, ana.post("/api/spell", Map.of("text", "knowlege", "csrf", "forged")).statusCode());
         assertEquals(413, ana.post("/api/spell", Map.of("text", "a".repeat(2001))).statusCode());
 
+        assertTrue(program.body().contains("data-program=\"" + programId + "\""), "the statement box knows its program");
+        assertTrue(program.body().contains("id=\"e-statement-topics\""), "topic hints sit under the statement");
+        assertTrue(program.body().contains("This program's main topics: <b>"), "first paint lists the topics");
+        List<String> topics = server.search().programTopics(programId);
+        assertFalse(topics.isEmpty());
+        HttpResponse<String> hinted = ana.post("/api/spell", Map.of("text", "I enjoy " + topics.get(0) + " a lot.",
+                "program", programId));
+        assertEquals(200, hinted.statusCode());
+        assertTrue(hinted.body().contains("\"topics\":{\"mentioned\":[\"" + topics.get(0) + "\"],\"missing\":["),
+                hinted.body());
+        assertEquals("{\"issues\":[]}", ana.post("/api/spell", Map.of("text", "I love research.", "program", "NOPE")).body(),
+                "an unknown program adds no hint");
+        assertEquals(403, ana.post("/api/spell", Map.of("text", "x", "program", programId, "csrf", "forged")).statusCode());
+
         Map<String, String> badApplication = applicationForm(programId);
         badApplication.put("gpa", "5.0");
         HttpResponse<String> rejected = ana.post("/apply", badApplication);

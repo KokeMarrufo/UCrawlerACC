@@ -27,7 +27,7 @@ final class ProgramPage {
                  PatternFinder.Facts facts, List<FrequencyCount.WordCount> topWords,
                  ApplicationStore.Application existing, Map<String, String> form,
                  Map<String, String> errors, Map<String, Integer> termCounts, String backQuery, List<String> startTerms,
-                 LocalDate today, List<Similar> similar) {}
+                 LocalDate today, List<Similar> similar, List<String> topics) {}
 
     /** A similar program at another university, with its university's name and whether it is closed. */
     record Similar(finder.match.SimilarPrograms.Match match, String universityName, boolean closed) {}
@@ -207,9 +207,10 @@ final class ProgramPage {
                         "data-validate=\"website\" placeholder=\"https://\"", null));
         boolean badStatement = e.containsKey("statement");
         out.append("<div class=\"field").append(badStatement ? " invalid" : "").append("\"><label for=\"f-statement\">Why this program?</label>")
-                .append("<textarea id=\"f-statement\" name=\"statement\" rows=\"6\" maxlength=\"2000\" data-validate=\"statement\" data-counter=\"50\" data-spell=\"/api/spell\" spellcheck=\"false\" aria-describedby=\"e-statement e-statement-spell\">")
+                .append("<textarea id=\"f-statement\" name=\"statement\" rows=\"6\" maxlength=\"2000\" data-validate=\"statement\" data-counter=\"50\" data-spell=\"/api/spell\" data-program=\"").append(escape(m.program().getId())).append("\" spellcheck=\"false\" aria-describedby=\"e-statement e-statement-spell e-statement-topics\">")
                 .append(escape(v.get("statement"))).append("</textarea><small class=\"hint counter\"></small>")
                 .append("<div class=\"spellnote\" id=\"e-statement-spell\" aria-live=\"polite\" hidden></div>")
+                .append(topicHint(m.topics(), v.get("statement")))
                 .append("<small class=\"field-error\" id=\"e-statement\" aria-live=\"polite\">")
                 .append(badStatement ? escape(e.get("statement")) : "").append("</small></div>")
                 .append("<button class=\"btn primary block\" type=\"submit\">Submit application</button></form></section>");
@@ -224,6 +225,33 @@ final class ProgramPage {
      * "Same program at other universities": the closest pages at the other schools by cosine
      * similarity of their word-frequency vectors, with the shared topics that explain each match.
      */
+    /**
+     * The line under the statement: which of the program's main topics the statement mentions.
+     * Rendered here for the first paint (and without JavaScript); app.js refreshes it as you type.
+     */
+    static String topicHint(List<String> topics, String statement) {
+        if (topics.isEmpty()) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder("<p class=\"topichint small\" id=\"e-statement-topics\" aria-live=\"polite\">");
+        finder.match.TopicHints.Hint hint = finder.match.TopicHints.hint(topics, statement);
+        out.append(topicHintText(hint, statement == null || statement.isBlank()));
+        return out.append("</p>").toString();
+    }
+
+    static String topicHintText(finder.match.TopicHints.Hint hint, boolean empty) {
+        int total = hint.mentioned().size() + hint.missing().size();
+        if (empty) {
+            return "This program's main topics: <b>" + escape(String.join(", ", hint.missing())) + "</b>.";
+        }
+        if (hint.mentioned().isEmpty()) {
+            return "None of this program's main topics yet: " + escape(String.join(", ", hint.missing())) + ".";
+        }
+        String out = "You mention " + hint.mentioned().size() + " of this program's " + total + " main topics (<b>"
+                + escape(String.join(", ", hint.mentioned())) + "</b>).";
+        return hint.missing().isEmpty() ? out : out + " Not yet: " + escape(String.join(", ", hint.missing())) + ".";
+    }
+
     static String similarSection(Model m) {
         StringBuilder out = new StringBuilder("<section class=\"card similar\" id=\"similar\"><h2>Same program at other ")
                 .append("universities <span class=\"how\" tabindex=\"0\" title=\"Each page is a vector of word counts weighted ")

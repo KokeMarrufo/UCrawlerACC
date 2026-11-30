@@ -80,7 +80,22 @@ final class ApiRoutes {
             }
             json.append("]}");
         }
-        Web.json(c.ex, 200, json.append("]}").toString());
+        json.append("]");
+        List<String> topics = search.programTopics(form.get("program"));
+        if (!topics.isEmpty()) {
+            finder.match.TopicHints.Hint hint = finder.match.TopicHints.hint(topics, text);
+            json.append(",\"topics\":{\"mentioned\":").append(jsonList(hint.mentioned()))
+                    .append(",\"missing\":").append(jsonList(hint.missing())).append("}");
+        }
+        Web.json(c.ex, 200, json.append("}").toString());
+    }
+
+    private static String jsonList(List<String> words) {
+        StringBuilder out = new StringBuilder("[");
+        for (String word : words) {
+            out.append(out.length() > 1 ? "," : "").append(Web.jsonString(word));
+        }
+        return out.append("]").toString();
     }
 
     void apiApplications(Ctx c) throws IOException {

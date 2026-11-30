@@ -131,4 +131,22 @@ class SimilarProgramsTest {
         }
         assertTrue((System.nanoTime() - started) / 1e9 < 5, "vectors and every lookup in a few seconds");
     }
+
+    @Test
+    void bundledTopicsAreSubjectsNotPaperwork() throws Exception {
+        java.nio.file.Path data = java.nio.file.Path.of("data");
+        finder.universities.Corpus corpus = finder.universities.Corpus.load(data, data.resolve("pages"));
+        SimilarPrograms similar = corpus.similarPrograms();
+        List<String> mds = similar.topics("VGMMDS", 8);
+        assertTrue(mds.containsAll(List.of("data", "statistics")), mds.toString());
+        List<String> mac = similar.topics("UW8A6F79DF61", 8);
+        assertTrue(mac.contains("computing"), mac.toString());
+        for (String id : List.of("VGMMDS", "UW8A6F79DF61", "VGMMEN-ED", "UTFC27E12259")) {
+            for (String word : similar.topics(id, 8)) {
+                assertFalse(SimilarPrograms.ADMIN_WORDS.contains(word), id + " " + word);
+                assertFalse(List.of("tuition", "fees", "ielts", "band", "civ", "civiladminsec").contains(word), id + " " + word);
+            }
+        }
+        assertTrue(similar.topics("NOPE", 5).isEmpty());
+    }
 }

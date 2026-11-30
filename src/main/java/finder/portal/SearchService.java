@@ -214,6 +214,14 @@ public final class SearchService {
     }
 
     /** The closest programs at the other universities ("Same program at other universities"). */
+    /** Up to six distinct subject words of a program page, for the statement hint; empty if unknown. */
+    public List<String> programTopics(String docId) {
+        if (docId == null || docId.isBlank()) {
+            return List.of();
+        }
+        return finder.match.TopicHints.distinct(engine.get().corpus().similarPrograms().topics(docId, 12), 6);
+    }
+
     public List<finder.match.SimilarPrograms.Match> similarPrograms(String docId) {
         return engine.get().corpus().similarPrograms().similarTo(docId);
     }

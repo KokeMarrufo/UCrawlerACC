@@ -104,7 +104,7 @@ final class AlumniRoutes {
         ProgramPage.Model model = new ProgramPage.Model(program, document, corpus.profile(id),
                 corpus.universityName(program.getUniversityId()), corpus.facts(id), search.topWords(id, 12),
                 existing, form, errors == null ? Map.of() : errors, termCounts, q,
-                FieldValidator.upcomingTerms(today, 6), today, similar);
+                FieldValidator.upcomingTerms(today, 6), today, similar, search.programTopics(id));
         Web.html(c.ex, errors == null || errors.isEmpty() ? 200 : 422,
                 ProgramPage.render(c.page(program.getName(), "search"), model));
     }

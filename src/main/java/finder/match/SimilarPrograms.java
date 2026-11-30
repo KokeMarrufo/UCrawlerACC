@@ -175,6 +175,86 @@ public final class SimilarPrograms {
                 .thenComparing(Comparator.comparing(Match::docId).reversed())).popTop(MAX_RESULTS);
     }
 
+    /**
+     * Words about the subject, not the paperwork: fees, funding, tests and deadlines are on every
+     * page in some form and say nothing about what the program teaches.
+     */
+    static final Set<String> ADMIN_WORDS = Set.of("tuition", "fees", "fee", "funding", "loans", "loan", "deposit",
+            "installment", "installments", "scholarship", "scholarships", "awards", "award", "financial", "ielts",
+            "toefl", "pearson", "band", "score", "gpa", "average", "deadline", "deadlines", "enrolment", "enrollment",
+            "admission", "admissions", "admitted", "admitting", "applicant", "applicants", "acceptance", "offer",
+            "offers", "calendar", "campus", "international", "canadian", "domestic", "residents", "resident", "visa",
+            "permit", "payment", "payments", "cost", "costs", "living", "housing", "income", "minus", "yes", "unit",
+            "units", "credit", "credits", "term", "terms", "transcripts", "transcript", "references", "reference",
+            "english", "proficiency", "test", "tests", "minimum", "requirements", "required", "eligible", "support",
+            // Words that describe the page rather than the subject.
+            "why", "below", "above", "number", "grad", "discipline", "disciplines", "relevant", "none", "reach", "out",
+            "months", "month", "pass", "designed", "focuses", "focus", "fields", "field", "graded", "comprehensive",
+            "technical", "alumni", "january", "february", "march", "april", "may", "june", "july", "august",
+            "september", "october", "november", "december", "solid", "extract", "findings", "able", "access", "plan",
+            "should", "including", "include", "includes", "various", "variety", "areas", "area", "opportunities",
+            "median", "standing", "already", "second", "expect", "jan", "take", "single", "undergraduate", "topics",
+            "committee", "examination", "exam", "exams", "candidacy", "demonstrated", "alternative", "fellows");
+
+    /**
+     * The program's main topics: its page words with the highest weight (count × rarity, the same
+     * vector the similarity uses) that the page repeats at least twice, leaving out paperwork words.
+     */
+    public List<String> topics(String docId, int k) {
+        Map<String, Double> vector = vectors.get(docId);
+        if (vector == null) {
+            return List.of();
+        }
+        Map<String, Integer> tf = counts.get(docId);
+        String text = documents.get(docId).text();
+        int n = Math.max(1, index.documentCount());
+        Map<String, Double> repeated = new HashMap<>();
+        Map<String, Double> once = new HashMap<>();
+        vector.forEach((word, weight) -> {
+            int count = tf.getOrDefault(word, 0);
+            if (!ADMIN_WORDS.contains(word) && !word.chars().allMatch(Character::isDigit)) {
+                // Repetition matters more here than rarity: a topic is what the page keeps talking about.
+                double score = count * Math.sqrt(Math.log((double) n / Math.max(1, index.documentFrequency(word))));
+                (count > 1 ? repeated : once).put(word, score);
+            }
+        });
+        List<String> out = new ArrayList<>();
+        Comparator<Map.Entry<String, Double>> heavier = Comparator.<Map.Entry<String, Double>>comparingDouble(Map.Entry::getValue)
+                .thenComparing(Map.Entry::getKey, Comparator.reverseOrder());
+        // Words the page repeats first; a short page is topped up with words it names once.
+        for (Map<String, Double> pool : List.of(repeated, once)) {
+            BinaryHeap<Map.Entry<String, Double>> heap = BinaryHeap.of(pool.entrySet(), heavier);
+            int limit = pool == repeated ? k : Math.min(k, 3);
+            while (!heap.isEmpty() && out.size() < limit) {
+                String word = heap.pop().getKey();
+                if (readsAsWord(word, text)) {
+                    out.add(word);
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * True when the page writes the word as ordinary prose at least once: not only in capitals
+     * ("CIV" in "CIV1001", a course code) and not only inside a web or e-mail address.
+     */
+    static boolean readsAsWord(String word, String text) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?<![\\p{L}\\p{N}])" + java.util.regex.Pattern.quote(word)
+                + "(?![\\p{L}\\p{N}])", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE).matcher(text);
+        while (m.find()) {
+            char before = m.start() > 0 ? text.charAt(m.start() - 1) : ' ';
+            char after = m.end() < text.length() ? text.charAt(m.end()) : ' ';
+            boolean address = "@/._-".indexOf(before) >= 0 || after == '@' || after == '/'
+                    || (after == '.' && m.end() + 1 < text.length() && Character.isLetterOrDigit(text.charAt(m.end() + 1)));
+            boolean capitals = word.length() <= 4 && m.group().equals(m.group().toUpperCase(java.util.Locale.ROOT));
+            if (!address && !capitals) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The words that contribute most to the similarity of two pages: highest weight product first. */
     List<String> sharedTopics(String a, String b, int k) {
         Map<String, Double> va = vectors.get(a);
