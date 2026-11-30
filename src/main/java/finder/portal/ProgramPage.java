@@ -228,8 +228,8 @@ final class ProgramPage {
         StringBuilder out = new StringBuilder("<section class=\"card similar\" id=\"similar\"><h2>Same program at other ")
                 .append("universities <span class=\"how\" tabindex=\"0\" title=\"Each page is a vector of word counts weighted ")
                 .append("by how rare the word is across all pages (words on most pages, and each university's page template, ")
-                .append("count for nothing). The percentage is the cosine similarity of the two pages, combined with the ")
-                .append("similarity of the program names.\">how?</span></h2>");
+                .append("count for nothing). The percentage says how closely the two pages' weighted counts line up, blended with ")
+                .append("how alike the program names are; 100% would be the same page.\">how?</span></h2>");
         if (m.similar().isEmpty()) {
             return out.append("<p class=\"muted\">No program at the other four universities is close to this one.</p></section>")
                     .toString();
