@@ -2,50 +2,46 @@
 
 Peng Guo · 110217821 · Group 8 · December 1, 2026
 
-This branch adapts my Toronto crawler, parsing and Boyer–Moore counting work to the current Graduate Program Finder. It keeps the shared search, program detail and advisor workflow. No separate course-feature page was added.
+## Responsibilities
 
-## What I added
+I am responsible for University of Toronto crawling and data integration, Toronto-specific HTML parsing, frequency counting and inverted indexing. The index and frequency modules retain the project's existing implementation. My integration work covers the Toronto refresh and parser, saved text loading, catalog compatibility and checks across the shared corpus.
 
-1. **Toronto refresh:** `finder.sources.toronto.TorontoCrawler` groups degree records by source URL, then uses the shared HTTP fetcher once per page. It follows robots.txt, delays, cancellation and the page limit. A failed fetch leaves the old snapshot available. Each degree keeps its own id and saved snapshot.
-2. **Toronto parsing:** `TorontoParser` uses Jsoup to extract the main content and overview, remove navigation and scripts, and reject empty or blocked pages. The shared `PageStore` and `HtmlParser` still handle storage and corpus loading. Two missing MBA bodies were recovered from the original collector's text files, with their URLs and October 30 UTC capture times preserved. The UI identifies these as original saved text, not newly downloaded HTML.
-3. **Frequency count:** `finder.text.WordCounter` counts whole words using Boyer–Moore's bad-character rule. `SearchService.frequency` calls it for query-word counts on a program detail page. Shared `Tokens` makes case and accents consistent with the search index; words contain letters and have at least two characters. An individual count can include common words such as `the`.
+## Toronto crawling and parsing
 
-The site-specific parsing rules are my contribution; Jsoup is an external library. Integration changes also include the refresh/save hooks, the schema-preserving CSV overload, the cached-degree merge fix, and original-text loading/source labels in the corpus.
+`TorontoCrawler` groups degree records by normalized source URL and uses the shared HTTP fetcher once per source page. Each degree keeps its own ID and snapshot. Robots rules, delay, cancellation and the page limit are respected. A failed fetch leaves the old snapshot available.
 
-The result cards retain the shared inverted-index counts. Top topics retain the shared `FrequencyCount` and binary heap, including their existing filters. The shared index, ranking, login, application workflow and high-frequency topic algorithm are team work, not new modules authored by me in this integration.
+`TorontoParser` uses the Jsoup library to select the main content, remove navigation and scripts, and reject unusable pages. The shared storage and HTML parser load the result. Two missing MBA bodies are restored from original text snapshots, with their source URLs and capture times preserved.
 
-## Data and merge behavior
+The discovery merge preserves existing degrees that share a URL. The Toronto catalog writer keeps the 38-column format. Refreshing text does not replace the detailed CSV fees or dates. Missing or non-comparable values stay empty. Discovery adds basic page information; it does not fill all 38 fields for new degrees.
 
-Toronto has 157 degree records and 38 CSV columns. All 157 records now have saved source-page text. Across the five universities, all 408 records have saved text: 406 HTML snapshots and two original Toronto text snapshots. These are per-record snapshot counts, not unique URL counts.
+## Inverted indexing and frequency count
 
-The original Toronto CSV is byte-for-byte unchanged. Its SHA-256 is `0c9017f3a3342d6da202d14e6c0f4a78069594ada7bca73516202ca67f02f2b1`.
+`InvertedIndex.java` stores a HashMap from each word to a LinkedHashMap of document IDs and Posting records. `Posting.java` stores word positions in a growable integer array. The index is built when the corpus loads and rebuilt after a completed refresh.
 
-The shared discovery merge now preserves all cached degrees, including degrees sharing a URL. Toronto's catalog writer retains its 38-column schema when discovery adds a row. Refreshing page text does not replace the detailed fees or dates in the CSV. Missing or non-comparable values stay empty. The optional shared discovery finds program pages; it does not fully extract all 38 fields for new degrees.
+For example, computer -> page A -> [0, 2] means that computer occurs twice on page A. `FrequencyCount` validates the input and reads the stored occurrence count. Result cards and the program-detail query count use this same index. Queries do not scan every saved page again. Phrase matching checks consecutive positions using binary search.
 
-## Verification
+The most-mentioned topics retain the existing HashMap counting and binary heap. Search-frequency tracking and page ranking remain separate shared modules. I retain and take responsibility for the existing index and frequency implementation; I do not claim to have newly written the shared index, heap or portal.
 
-- All **245 JUnit tests** passed on December 1, 2026, with zero failures, errors or skips, including 10 new test methods for this integration.
-- A December 1 runtime check started the portal with `run-local.command`, signed in as both demo roles, searched Toronto, verified `computer ×7` on the MSc Computer Science page, loaded both original MBA text pages and opened the advisor desk. The launcher allows Maven to download missing plugins instead of forcing offline mode.
-- Four selected words were checked for every one of the **408 records**: independent token counts, Boyer–Moore counts and index counts agree.
-- Additional randomized cases check adjacent words, punctuation, case and accents. Invalid words and unknown records are rejected.
-- Tests verify shared-URL fetching, degree preservation, original text provenance, robots.txt, cancellation and failed-refresh behavior.
-- A real advisor-page refresh on November 30 fetched and saved **one Toronto source page**, retained **157 programs**, and reported **zero failures**. The screenshot records a 1.6-second run. This was a one-page live check, not a new live download of all 157 records.
-- Toronto MSc Computer Science (`UTFC27E12259`) shows **computer ×7** on the search card and detail page. The count uses the current saved corpus, including the shared title/description/body preparation.
+## Data and validation
 
-Actual screenshots are in `peng-screenshots/`: `toronto-refresh.jpg`, `word-count.jpg`, `original-text-source.jpg`, and `word-counter-source.jpg`. They are captures of the local app and the actual VS Code file. Cropped versions in the personal report only remove surrounding UI.
+Toronto has 157 degree records and 38 CSV columns. All 408 records across five universities have saved text: 406 HTML snapshots and two original Toronto text snapshots. These are per-record counts, not unique URLs. The original Toronto catalog remains unchanged.
 
-## Local demonstration
+The current suite has 243 tests, including eight integration test methods added by this PR. The frequency regression compares four selected words across all 408 records against independent token counts and checks invalid input and unknown documents. Toronto integration tests cover shared URLs, degree preservation, CSV schema, failed refreshes, robots rules, cancellation and original-text provenance.
 
-Run `./run-local.command` and open `http://127.0.0.1:8748/`. On this Mac the script uses the existing sibling Java/Maven tools; elsewhere it uses installed Java and Maven. The first build needs internet access if Maven dependencies or plugins are not cached. It limits a demonstration crawl to one source page by default. Set `FINDER_MAX_PAGES` to a different positive value to change that limit.
+Actual local screenshots show Toronto Computer Science with computer ×7 and a one-page Toronto refresh retaining 157 records with zero failures. The one-page demonstration does not represent a fresh download of all 157 records. Screenshots of the retained index implementation are in `peng-screenshots/`.
 
-Sign in as the existing demo alumni account (`alumni` / `Alumni#2026`), choose Toronto and search `computer`. Open MSc Computer Science and show **What this page talks about**. The current count is seven. The actual matching loop is in `src/main/java/finder/text/WordCounter.java`.
+## Demonstration
 
-For crawling, sign in as the existing advisor account (`advisor` / `Advisor#2026`), select Toronto under **Program data**, leave discovery unchecked, and start a refresh. The shared page displays progress and rebuilds the index afterwards. Do not describe this HTTP refresh as Selenium; the earlier standalone collector used Selenium.
+1. Start `./run-local.command` and open http://127.0.0.1:8748/. The demo refresh limit defaults to one source page.
+2. Sign in with the existing demo account, search computer, then choose Toronto.
+3. Open MSc Computer Science (`UTFC27E12259`) and show computer ×7. Both card and detail counts come from the index.
+4. In VS Code, show `InvertedIndex.addDocument`, `InvertedIndex.frequency` and `Posting.count`. Explain word -> document -> positions; the number of positions is the frequency.
+5. In the advisor desk, select Toronto and start a refresh with discovery unchecked. Show the result and rebuilt corpus.
 
-Run `./test-local.command` for the complete test suite. The tests use local servers and saved fixtures; the separate live refresh uses the official website.
+Run `./test-local.command` for verification. The tests use saved fixtures and local servers. First-time builds may need internet access for Maven dependencies and plugins.
 
-## Remaining group work
+## Group documentation
 
-This contribution is proposed for review before merging into main. The group report still has placeholders for other members and shared-module ownership. Those are separate from the implemented Toronto and counting work. The personal Word report and demonstration notes describe this local integration; the old standalone GradFinder report describes a different implementation and should not be used for this branch.
+The report and presentation record Peng Guo as responsible for inverted indexing and frequency counting, retaining the existing shared implementation. Other members' final ownership remains for the group to complete. Historical team performance measurements are labelled as baseline results. The personal report, slides and demo notes describe this index-based version.
 
-The personal contribution covers a crawler, HTML parsing and frequency count. These correspond to the project's required feature categories and the feature combination described in the Excellent rubric band. The rubric also judges implementation complexity, explanation, presentation and the complete group submission; a category count is not itself a score.
+Editable personal materials: [Word report, PowerPoint slides and demo notes](peng-materials/README.md).

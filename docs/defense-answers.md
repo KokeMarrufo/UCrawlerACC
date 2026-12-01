@@ -33,7 +33,7 @@ Only UBC's program pages carry tuition. Every Alberta crawl, refresh or discover
 
 ## Inverted index and frequency count
 
-Peng’s integration: result cards retain the shared index counts. `SearchService.frequency` uses Peng’s `WordCounter` Boyer–Moore implementation for the program-detail query counts. It compares right to left and uses bad-character shifts, with shared case/accent/word normalization. High-frequency topics still use the existing shared heap. The current corpus has saved text for all 408 records; historical timing figures below describe the earlier team baseline.
+Peng is responsible for inverted indexing and frequency counting. The existing `HashMap<word, LinkedHashMap<docId, Posting>>` implementation is retained. Result cards and `SearchService.frequency` both read stored occurrence counts from the index. High-frequency topics retain the existing HashMap and binary heap. The current corpus has saved text for all 408 records; historical timing figures below describe the earlier team baseline.
 
 **What exactly is stored?**
 `InvertedIndex` is `HashMap<word, LinkedHashMap<docId, Posting>>`, and each `Posting` holds a sorted `int[]` of positions. A query reads only its own words' posting lists. The frequency of a word on one URL (`FrequencyCount`) is the length of one position array: two hash lookups, then O(1). An unknown URL is an error; a known URL without the word is zero.

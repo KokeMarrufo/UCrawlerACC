@@ -40,8 +40,8 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 | HTML parser | `finder.text.HtmlParser`, `Tokens`, `Snippet`, `MissingPageException`; `finder.sources.toronto.TorontoParser` | Shared parser: `[[OWNER]]`; Toronto parsing and original-text loading: Peng Guo |
 | Spell checking | `finder.text.SpellChecker`, `EditDistance`, `AvlTree`, `Vocabulary` | Jorge Marrufo (per the brief: trie + edit distance) / `[[OWNER]]` |
 | Word completion | `finder.text.Trie`, `WordCompletion` | Jorge Marrufo (per the brief) / `[[OWNER]]` |
-| Inverted index | `finder.index.InvertedIndex`, `Posting` | `[[OWNER]]` |
-| Frequency count | `finder.index.FrequencyCount`; `finder.text.WordCounter`; `SearchService.frequency` | Shared index counts/topics: `[[OWNER]]`; Boyer–Moore detail counts and integration: Peng Guo |
+| Inverted index | `finder.index.InvertedIndex`, `Posting` | Peng Guo: module responsibility, validation and demonstration; existing shared implementation retained |
+| Frequency count | `finder.index.FrequencyCount`; `SearchService.frequency` | Peng Guo: module responsibility and integration checks; existing index counts and topic heap retained |
 | Search frequency | `finder.index.SearchFrequency` | `[[OWNER]]` |
 | Page ranking | `finder.rank.BinaryHeap`, `KeywordRanker`, `MergeSort`, `WeightModel`, `WeightedMergeSort` | `[[OWNER]]` |
 | Regex validation | `finder.regex.FieldValidator` | Jorge Marrufo (per the brief: email, phone) / `[[OWNER]]` |
@@ -53,7 +53,7 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 | Topic hints (apply form) | `finder.match.TopicHints`, `SimilarPrograms.topics`; `/api/spell` in `ApiRoutes`; `app.js` | `[[OWNER]]` |
 | Portal | `finder.portal.PortalServer` (routing), route handlers `AccountRoutes`, `AlumniRoutes`, `AdvisorRoutes`, `ApiRoutes`, page views `LandingPage`, `SearchPage`, `ProgramPage`, `ApplicationsPage`, `AdminPage` with shared `Views`; `SearchService`, `Web`, `AuthStore`, `SessionManager`, `LoginThrottle`, `ApplicationStore`, `CrawlService`; `src/main/resources/web/app.js`, `app.css` | `[[OWNER]]` |
 | Configuration, timing | `finder.AppConfig`, `finder.analysis.IndexBenchmark` | `[[OWNER]]` |
-| Tests | `src/test/java/finder/**` (257 tests) | Existing 247 tests: `[[OWNER(S)]]`; Peng Guo added 10 tests in `TorontoIntegrationTest` and `WordCounterTest` |
+| Tests | `src/test/java/finder/**` (255 tests) | Existing 247 tests: `[[OWNER(S)]]`; Peng Guo added 8 tests in `TorontoIntegrationTest` and `FrequencyIntegrationTest` |
 
 ## 3. Additional features (beyond the required list)
 
@@ -83,7 +83,7 @@ n = programs/pages (408), V = vocabulary words (changes when snapshots are refre
 | Persistence | Atomic write (temporary file, then move); a CSV is never replaced by an empty one | O(file size) | A crash mid-write never leaves a half-written catalog | `AtomicFiles`, `CsvWriter` |
 | HTML parser | Regular-expression stages that respect quoted attributes; drop `script`, `style`, `nav`, `footer`, comments, back-links, breadcrumbs, title-prefixed headings, repeated blocks and enrolment-statistics sections; start at `<main>` or the skip-link target; decode entities | O(L) per stage, a fixed number of stages; O(L) space | The shared parser uses project-written regex stages; Toronto refresh first uses the Jsoup library to select and clean its main content | `HtmlParser`, `PageStore`, `TorontoParser` |
 | Inverted index | `HashMap<word, LinkedHashMap<docId, Posting>>`; each `Posting` holds a sorted `int[]` of word positions | Build O(total words); lookup O(1) per word + O(h) to read its postings; phrase check O(p log q) per page by binary search; space O(total words) | Lookup cost follows the number of hits, not the corpus size; positions enable phrase matching | `InvertedIndex`, `Posting` |
-| Frequency count | Result cards use posting lengths; program-detail query counts use Boyer–Moore bad-character matching on shared tokens; top topics keep the shared binary heap | Index count O(1); detail matching worst case O(Lm), plus token preparation; topics O(L + u + t log u) | Whole-word counts on one saved source page; matching rules agree with the index | `FrequencyCount`, `WordCounter`, `SearchService.frequency` |
+| Frequency count | Result cards and program-detail query counts read posting lengths from the shared index; top topics keep the shared HashMap and binary heap | Index count expected O(1) after query normalization; topics O(L + u + t log u) | Whole-word counts on one saved source page; matching rules agree with the index | `FrequencyCount`, `InvertedIndex`, `Posting`, `SearchService.frequency` |
 | Spell checking | AVL tree for membership; trie walk carrying one optimal-string-alignment (Damerau–Levenshtein) DP row per node, pruned when the row minimum exceeds the limit (2, or 1 for ≤ 4 letters); banded two-row distance as the reference | Known? O(m log V). Suggestions O(m · visited nodes), about 0.13 ms, vs O(V·k·m) for a full scan (2.5 ms). Statement check O(n) words, about 3.5 ms for 2,000 characters | Membership and candidates from structures built once from the pages; swaps count as one edit; a BK-tree cannot be used with OSA (not a metric) or for prefixes | `AvlTree`, `Trie`, `Vocabulary`, `EditDistance`, `SpellChecker` |
 | Word completion | Trie with a count per word; the k best of the prefix's subtree kept in a bounded binary heap; multi-word completions re-ranked by phrase count (index positions) with merge sort; no stopwords or probable page typos; a mistyped word completes from whole words one edit away first, then 1-edit prefixes by the same row walk | O(p + S log k) for prefix length p and S subtree nodes; O(k) extra space | The likely word comes first without sorting the subtree | `Trie`, `WordCompletion`, `SearchService.complete` |
 | Search frequency | `HashMap<word, count>` persisted to TSV; trending = top k popped from a binary heap; per-user recent searches in a bounded deque | Record O(query words); trending O(u + k log u); space O(u) | Counts per word as the brief asks | `SearchFrequency` |
@@ -134,13 +134,15 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 
 ## 6. Testing
 
-`mvn test` runs 257 JUnit 5 tests using saved fixtures and local HTTP servers, without accessing external websites:
+`mvn test` runs 255 JUnit 5 tests using saved fixtures and local HTTP servers, without accessing external websites:
 
 | Test class | Covers |
 |---|---|
 | `text.TextStructuresTest` | AVL tree balance (sorted inserts) and agreement with `TreeSet` on random words, trie counts and completions, edit distance (known values; banded agrees with the full matrix), spell suggestions and did-you-mean, snippets |
 | `text.HtmlParserTest` | Visible text, quoted `>` in attributes, meta values with apostrophes, `<main>` and skip-link start, links, snapshot compaction; back-links, breadcrumbs, title-prefixed headings, repeated blocks and statistics sections dropped; nested documents removed and recompaction idempotent; snippets without stutter |
 | `text.SpellingOnBundledDataTest` | Spelling and completion on the real saved corpus: `machne lea` → machine learning, typo-tolerant completion, the statement check (flags typos, not names, inflections or rare words; offsets; limits) |
+| `text.FrequencyIntegrationTest` | Four words across all 408 records compared with independent token counts; invalid inputs and Toronto computer count |
+| `sources.TorontoIntegrationTest` | Shared-URL refresh, degree preservation, CSV format and original text provenance |
 | `index.IndexTest` | Postings and positions, phrase counts, frequency count, search frequency persistence, malformed lines |
 | `rank.RankingTest` | Heap order and empty-heap errors, keyword signals, merge sort stability, value weights |
 | `regex.RegexTest` | 60 cases of valid and invalid inputs for every field, date parsing, fact extraction, deadline snippets |
@@ -180,4 +182,4 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 
 ## Peng integration verification
 
-On December 1, 2026, all 245 tests passed with zero failures, errors or skipped tests. The new checks compare four words across all 408 records against independent token counts and the shared index. A real Toronto refresh on November 30 fetched and saved one source page, retained 157 degree records, and reported zero failures. Toronto Computer Science returns `computer ×7` in both the search card and the program detail. These checks and actual screenshots are recorded in [peng-contribution.md](peng-contribution.md). Earlier timing and similarity examples above are the team baseline, not measurements rerun for this integration.
+On December 1, 2026, all 243 tests passed with zero failures, errors or skipped tests. The new checks compare four words across all 408 records against independent token counts and the shared index. A real Toronto refresh on November 30 fetched and saved one source page, retained 157 degree records, and reported zero failures. Toronto Computer Science returns `computer ×7` in both the search card and the program detail. These checks and actual screenshots are recorded in [peng-contribution.md](peng-contribution.md). Earlier timing and similarity examples above are the team baseline, not measurements rerun for this integration.
