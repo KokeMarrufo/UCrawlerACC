@@ -25,6 +25,7 @@ The shared discovery merge now preserves all cached degrees, including degrees s
 ## Verification
 
 - All **245 JUnit tests** passed on December 1, 2026, with zero failures, errors or skips, including 10 new test methods for this integration.
+- A December 1 runtime check started the portal with `run-local.command`, signed in as both demo roles, searched Toronto, verified `computer ×7` on the MSc Computer Science page, loaded both original MBA text pages and opened the advisor desk. The launcher allows Maven to download missing plugins instead of forcing offline mode.
 - Four selected words were checked for every one of the **408 records**: independent token counts, Boyer–Moore counts and index counts agree.
 - Additional randomized cases check adjacent words, punctuation, case and accents. Invalid words and unknown records are rejected.
 - Tests verify shared-URL fetching, degree preservation, original text provenance, robots.txt, cancellation and failed-refresh behavior.
@@ -35,7 +36,7 @@ Actual screenshots are in `peng-screenshots/`: `toronto-refresh.jpg`, `word-coun
 
 ## Local demonstration
 
-Run `./run-local.command` and open `http://127.0.0.1:8748/`. On this Mac the script uses the existing sibling Java/Maven tools; elsewhere it uses installed Java and Maven. It limits a demonstration crawl to one source page by default. Set `FINDER_MAX_PAGES` to a different positive value to change that limit.
+Run `./run-local.command` and open `http://127.0.0.1:8748/`. On this Mac the script uses the existing sibling Java/Maven tools; elsewhere it uses installed Java and Maven. The first build needs internet access if Maven dependencies or plugins are not cached. It limits a demonstration crawl to one source page by default. Set `FINDER_MAX_PAGES` to a different positive value to change that limit.
 
 Sign in as the existing demo alumni account (`alumni` / `Alumni#2026`), choose Toronto and search `computer`. Open MSc Computer Science and show **What this page talks about**. The current count is seven. The actual matching loop is in `src/main/java/finder/text/WordCounter.java`.
 
