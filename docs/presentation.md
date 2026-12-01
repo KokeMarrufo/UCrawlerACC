@@ -36,7 +36,7 @@
 
 "A word that is on no page is corrected, the search runs on the correction and says so. If I insist on the misspelling…" *(click "Search for enginering anyway")* "…I get alternatives within two edits, closest first."
 
-### 2:45 – 4:15 · Results: index, ranking, frequency — `[[owner of inverted index]]`, `[[owner of page ranking]]`, `[[owner of frequency count]]`
+### 2:45 – 4:15 · Results: index, ranking, frequency — Peng Guo (index and frequency), `[[owner of page ranking]]`
 
 *Search `data science`. Point at the university chips.*
 
@@ -44,7 +44,7 @@
 
 *Point at `data ×25 science ×22` on the first card.*
 
-"**Frequency count** shows how often a word appears in one saved source page. Result cards reuse the index counts. Peng’s Boyer–Moore implementation supplies the counts on the program detail page, using the same word rules. Toronto Computer Science currently shows computer seven times."
+"**Frequency count** shows how often a word appears in one saved source page. Result cards reuse the index counts. The program detail page reads the same stored index counts. Peng is responsible for frequency counting and inverted indexing, retaining the existing implementation. Toronto Computer Science currently shows computer seven times."
 
 *Open "Why this rank?".*
 
@@ -106,7 +106,7 @@
 
 ### 7:45 – 8:30 · Quality and close — `[[speaker 1]]`
 
-"Behind this are 245 JUnit tests: every data structure, the regex patterns, the crawler against a fake site, and the full alumni journey over HTTP, plus tests that fail if a page is named after a course feature or feature code uses a library sort. Passwords use PBKDF2, forms carry CSRF tokens, and errors never show a stack trace. Thank you; we're happy to take questions."
+"Behind this are 243 JUnit tests: every data structure, the regex patterns, the crawler against a fake site, and the full alumni journey over HTTP, plus tests that fail if a page is named after a course feature or feature code uses a library sort. Passwords use PBKDF2, forms carry CSRF tokens, and errors never show a stack trace. Thank you; we're happy to take questions."
 
 ---
 

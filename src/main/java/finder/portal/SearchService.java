@@ -205,15 +205,7 @@ public final class SearchService {
     public record Completion(String word, int count, int together, String query, boolean fix) {}
 
     public FrequencyCount.Result frequency(String word, String docId) {
-        Engine current=engine.get();
-        FrequencyCount.Result result=current.counts().count(word,docId);
-        if(!result.ok()){
-            return result;
-        }
-        // Peng Guo: count this page directly; result cards still use the shared index.
-        SearchDocument document=current.corpus().document(docId);
-        int count=new finder.text.WordCounter().count(document.text(),result.word());
-        return FrequencyCount.Result.ok(result.word(),count);
+        return engine.get().counts().count(word, docId);
     }
 
     public List<FrequencyCount.WordCount> topWords(String docId, int k) {
