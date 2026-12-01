@@ -2,19 +2,19 @@
 
 COMP 8547 Advanced Computing Concepts, Fall 2026, University of Windsor (Dr. Olena Syrotkina)
 
-> **Placeholders.** Text in `[[double brackets]]` must be filled in by the group before submission. The repository does not record the group name, every member's name, or who owns each module, so none of that is invented here. The only contributors the repository itself records are listed in section 2.
+> **Placeholders.** Text in `[[double brackets]]` must be filled in by the group before submission. Group 8 and Peng Guo's identity and contribution are now included. Other member names and shared-module ownership are left for the group's final attribution. Section 2 distinguishes repository history from this integration.
 
 ## 1. Group, members and variant
 
 | | |
 |---|---|
-| Group name | `[[GROUP NAME]]` |
-| Members | Jorge Marrufo (GitHub `KokeMarrufo`) · GitHub user `GIFP` (`[[full name]]`) · `[[MEMBER 3]]` · `[[MEMBER 4]]` · `[[MEMBER 5, if any]]` |
+| Group name | Group 8 |
+| Members | Jorge Marrufo (GitHub `KokeMarrufo`) · Peng Guo (110217821, GitHub `GIFP`) · `[[MEMBER 3]]` · `[[MEMBER 4]]` · `[[MEMBER 5, if any]]` |
 | Variant | Graduate and post-graduate program data crawled from five Canadian universities: University of Toronto, University of Alberta, University of British Columbia, University of Windsor and McGill University. Users are **alumni** who search programs and apply to them (suggested by the TA). |
 
 **Task (copied from the brief).** Build a back-end Java application that uses the course concepts and includes: a web crawler; an HTML parser; spell checking (a vocabulary built from all existing words in the text files, alternative suggestions when there are no results, edit distance to compare the input with the source words); word completion; frequency count (number of occurrences of a word in a specific URL); search frequency (words searched before and how many times); page ranking (importance of a result based on the number of occurrences, via sorting, heaps or other data structures); inverted indexing (a map from words to their locations in documents for fast search); data validation using regular expressions; and finding patterns using regular expressions. Suggested extension: crawl 3–5 websites (one per member), compare the data, and recommend programs based on the user's needs.
 
-*Note on "text files":* our crawled pages are stored as compact HTML snapshots, `data/pages/<university>/<id>.html` (406 files), not `.txt` files. `HtmlParser` turns each one into the visible text that the vocabulary, the inverted index, the counts and the facts are built from.
+*Note on saved text:* 406 records use compact HTML snapshots under `data/pages/<university>/`; two Toronto MBA records use original `.txt` snapshots with their source URLs and capture times. The corpus parses these into text for all 408 records. Toronto refresh uses `TorontoParser` before the shared HTML parser loads the saved result.
 
 **What we built.** One web portal for alumni. They search the official program pages of all five universities, compare programs that fit their budget and interests, and apply. Advisors review applications and refresh the data. Every required feature runs inside that flow; there is no page or tab for a course feature on its own (section 5).
 
@@ -23,37 +23,37 @@ COMP 8547 Advanced Computing Concepts, Fall 2026, University of Windsor (Dr. Ole
 The repository history records two contributors:
 
 - **Jorge Marrufo (`KokeMarrufo`)** wrote the initial project (commits *Initialize project*, *Add the graduate program finder*, *Apply the first review round…*, *Add a budget fit and the defense materials*). According to the project brief, his own pieces are the UBC Selenium crawler, the trie and edit-distance spell checker, and the regex validators (email, Canadian phone) and extractors (dates, URLs, phones, emails, prices).
-- **`GIFP`** added the University of Toronto catalog (commit *Add University of Toronto catalog to slot 2*).
+- **Peng Guo (`GIFP`)** added the University of Toronto catalog (commit *Add University of Toronto catalog to slot 2*).
 
 The combined export in `data/import/combined-programs.csv` (408 programs, 51 columns) came from the group's earlier crawl. The repository does not say who produced each university's rows.
 
-**Ownership by module.** Fill in one owner per row. Each member must own their crawler module plus two other complex features (rubric: Feature Development).
+**Ownership by module.** Fill in the remaining owners and distinguish shared work. The basic brief assigns 1–2 features per member. The Excellent band of Feature Development describes a crawler plus two other features with appropriate complexity; this is a grading band, not the basic minimum. Peng’s integration is documented in [peng-contribution.md](peng-contribution.md).
 
 | Module | Java files | Owner |
 |---|---|---|
 | UBC crawler | `finder.sources.ubc.UbcSource`, `UbcSeleniumCrawler`, `PageInteractions`, `DetailScraper`; `finder.crawl.DriverConfig` | Jorge Marrufo (per the brief) |
-| U of T crawler | `finder.sources.toronto.TorontoSource` | `[[OWNER]]` (catalog data added by `GIFP`) |
+| U of T crawler | `finder.sources.toronto.TorontoSource`, `TorontoCrawler`, `TorontoParser` | Peng Guo: Toronto refresh and parser adaptation; existing shared discovery retained |
 | Alberta crawler | `finder.sources.alberta.AlbertaSource`, `AlbertaSeleniumCrawler`, `AlbertaDetailScraper`, `AlbertaFeeSchedule` | `[[OWNER]]` |
 | Windsor crawler | `finder.sources.windsor.WindsorSource` | `[[OWNER]]` |
 | McGill crawler | `finder.sources.mcgill.McGillSource` | `[[OWNER]]` |
-| Shared crawl engine | `finder.crawl.WebCrawler`, `HttpPageFetcher`, `PageFetcher`, `PageStore`, `CsvWriter`, `CatalogLoader`, `CsvRows`, `AtomicFiles`, `Columns`, `Program`, `CrawlReport`; `finder.sources.CrawlPipeline`, `CrawlContext`, `ScrapeText`, `CrawlStatusStore`, `SourceRegistry`, `UniversitySource`, `CombinedCsvImporter`, `CrawlMain` | `[[OWNER]]` |
-| HTML parser | `finder.text.HtmlParser`, `Tokens`, `Snippet`, `MissingPageException` | `[[OWNER]]` |
+| Shared crawl engine | `finder.crawl.WebCrawler`, `HttpPageFetcher`, `PageFetcher`, `PageStore`, `CsvWriter`, `CatalogLoader`, `CsvRows`, `AtomicFiles`, `Columns`, `Program`, `CrawlReport`; `finder.sources.CrawlPipeline`, `CrawlContext`, `ScrapeText`, `CrawlStatusStore`, `SourceRegistry`, `UniversitySource`, `CombinedCsvImporter`, `CrawlMain` | Shared engine: `[[OWNER]]`; Peng Guo added the refresh/save hooks, schema-preserving CSV overload and cached-degree merge fix |
+| HTML parser | `finder.text.HtmlParser`, `Tokens`, `Snippet`, `MissingPageException`; `finder.sources.toronto.TorontoParser` | Shared parser: `[[OWNER]]`; Toronto parsing and original-text loading: Peng Guo |
 | Spell checking | `finder.text.SpellChecker`, `EditDistance`, `AvlTree`, `Vocabulary` | Jorge Marrufo (per the brief: trie + edit distance) / `[[OWNER]]` |
 | Word completion | `finder.text.Trie`, `WordCompletion` | Jorge Marrufo (per the brief) / `[[OWNER]]` |
 | Inverted index | `finder.index.InvertedIndex`, `Posting` | `[[OWNER]]` |
-| Frequency count | `finder.index.FrequencyCount` | `[[OWNER]]` |
+| Frequency count | `finder.index.FrequencyCount`; `finder.text.WordCounter`; `SearchService.frequency` | Shared index counts/topics: `[[OWNER]]`; Boyer–Moore detail counts and integration: Peng Guo |
 | Search frequency | `finder.index.SearchFrequency` | `[[OWNER]]` |
 | Page ranking | `finder.rank.BinaryHeap`, `KeywordRanker`, `MergeSort`, `WeightModel`, `WeightedMergeSort` | `[[OWNER]]` |
 | Regex validation | `finder.regex.FieldValidator` | Jorge Marrufo (per the brief: email, phone) / `[[OWNER]]` |
 | Regex pattern finding | `finder.regex.PatternFinder` | Jorge Marrufo (per the brief: dates, URLs, phones, emails, prices) / `[[OWNER]]` |
-| Corpus | `finder.universities.Corpus`, `SearchDocument`, `ProgramProfile` | `[[OWNER]]` |
+| Corpus | `finder.universities.Corpus`, `SearchDocument`, `ProgramProfile` | Shared corpus: `[[OWNER]]`; Peng Guo added original Toronto text loading and its source label |
 | Fits my budget (recommendation in search) | `finder.match.ProgramFit` | `[[OWNER]]` |
 | Same program at other universities (program page) | `finder.match.SimilarPrograms`; `ProgramPage.similarSection` | `[[OWNER]]` |
 | Statement overlap check (advisor desk) | `finder.text.StatementOverlap`; `finder.portal.OverlapChecker`, `DemoApplications`; `AdminPage.overlapBadges` | `[[OWNER]]` |
 | Topic hints (apply form) | `finder.match.TopicHints`, `SimilarPrograms.topics`; `/api/spell` in `ApiRoutes`; `app.js` | `[[OWNER]]` |
 | Portal | `finder.portal.PortalServer` (routing), route handlers `AccountRoutes`, `AlumniRoutes`, `AdvisorRoutes`, `ApiRoutes`, page views `LandingPage`, `SearchPage`, `ProgramPage`, `ApplicationsPage`, `AdminPage` with shared `Views`; `SearchService`, `Web`, `AuthStore`, `SessionManager`, `LoginThrottle`, `ApplicationStore`, `CrawlService`; `src/main/resources/web/app.js`, `app.css` | `[[OWNER]]` |
 | Configuration, timing | `finder.AppConfig`, `finder.analysis.IndexBenchmark` | `[[OWNER]]` |
-| Tests | `src/test/java/finder/**` (247 tests) | `[[OWNER(S)]]` |
+| Tests | `src/test/java/finder/**` (257 tests) | Existing 247 tests: `[[OWNER(S)]]`; Peng Guo added 10 tests in `TorontoIntegrationTest` and `WordCounterTest` |
 
 ## 3. Additional features (beyond the required list)
 
@@ -71,7 +71,7 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 
 ## 4. Data structures and algorithms per feature
 
-n = programs/pages (408), V = vocabulary words (10,363), m = word length, k = result or edit limit, L = page length in characters, h = matching pages for a query.
+n = programs/pages (408), V = vocabulary words (changes when snapshots are refreshed), m = word length, k = result or edit limit, L = page length in characters, h = matching pages for a query.
 
 | Feature | Data structure / algorithm | Time / space | Why this choice | Where |
 |---|---|---|---|---|
@@ -81,9 +81,9 @@ n = programs/pages (408), V = vocabulary words (10,363), m = word length, k = re
 | Alberta tuition | The Instructional Fees tables, newest admission cohort chosen by the year in its heading, rate by program type. Values normalized to `$1,234.56` | Two page fetches | Only UBC's program pages carry tuition; the budget filter needs it | `AlbertaFeeSchedule`, `ScrapeText.money` |
 | Fetching | Retries with exponential backoff (network errors, 429, 5xx), connect and request timeouts, manual redirect following (at most 5), HTML-only, 4 MB cap | At most 3 attempts per page; O(4 MB) memory per page | Network faults are normal during a crawl; one bad page must not stop it or corrupt the cache | `HttpPageFetcher` |
 | Persistence | Atomic write (temporary file, then move); a CSV is never replaced by an empty one | O(file size) | A crash mid-write never leaves a half-written catalog | `AtomicFiles`, `CsvWriter` |
-| HTML parser | Regular-expression stages that respect quoted attributes; drop `script`, `style`, `nav`, `footer`, comments, back-links, breadcrumbs, title-prefixed headings, repeated blocks and enrolment-statistics sections; start at `<main>` or the skip-link target; decode entities | O(L) per stage, a fixed number of stages; O(L) space | No third-party parser is allowed; content words, not menus, should drive counts and ranking | `HtmlParser`, `PageStore` |
+| HTML parser | Regular-expression stages that respect quoted attributes; drop `script`, `style`, `nav`, `footer`, comments, back-links, breadcrumbs, title-prefixed headings, repeated blocks and enrolment-statistics sections; start at `<main>` or the skip-link target; decode entities | O(L) per stage, a fixed number of stages; O(L) space | The shared parser uses project-written regex stages; Toronto refresh first uses the Jsoup library to select and clean its main content | `HtmlParser`, `PageStore`, `TorontoParser` |
 | Inverted index | `HashMap<word, LinkedHashMap<docId, Posting>>`; each `Posting` holds a sorted `int[]` of word positions | Build O(total words); lookup O(1) per word + O(h) to read its postings; phrase check O(p log q) per page by binary search; space O(total words) | Lookup cost follows the number of hits, not the corpus size; positions enable phrase matching | `InvertedIndex`, `Posting` |
-| Frequency count | Length of one posting's position array; top topics from a binary heap built bottom-up, skipping page-boilerplate words and course codes | Count O(1) after two hash lookups; topics O(L + u + t log u) for u distinct words, t topics | Exactly "occurrences of a word in a specific URL"; the heap returns the top t without sorting everything | `FrequencyCount` |
+| Frequency count | Result cards use posting lengths; program-detail query counts use Boyer–Moore bad-character matching on shared tokens; top topics keep the shared binary heap | Index count O(1); detail matching worst case O(Lm), plus token preparation; topics O(L + u + t log u) | Whole-word counts on one saved source page; matching rules agree with the index | `FrequencyCount`, `WordCounter`, `SearchService.frequency` |
 | Spell checking | AVL tree for membership; trie walk carrying one optimal-string-alignment (Damerau–Levenshtein) DP row per node, pruned when the row minimum exceeds the limit (2, or 1 for ≤ 4 letters); banded two-row distance as the reference | Known? O(m log V). Suggestions O(m · visited nodes), about 0.13 ms, vs O(V·k·m) for a full scan (2.5 ms). Statement check O(n) words, about 3.5 ms for 2,000 characters | Membership and candidates from structures built once from the pages; swaps count as one edit; a BK-tree cannot be used with OSA (not a metric) or for prefixes | `AvlTree`, `Trie`, `Vocabulary`, `EditDistance`, `SpellChecker` |
 | Word completion | Trie with a count per word; the k best of the prefix's subtree kept in a bounded binary heap; multi-word completions re-ranked by phrase count (index positions) with merge sort; no stopwords or probable page typos; a mistyped word completes from whole words one edit away first, then 1-edit prefixes by the same row walk | O(p + S log k) for prefix length p and S subtree nodes; O(k) extra space | The likely word comes first without sorting the subtree | `Trie`, `WordCompletion`, `SearchService.complete` |
 | Search frequency | `HashMap<word, count>` persisted to TSV; trending = top k popped from a binary heap; per-user recent searches in a bounded deque | Record O(query words); trending O(u + k log u); space O(u) | Counts per word as the brief asks | `SearchFrequency` |
@@ -111,7 +111,7 @@ What the gap affects:
 
 We did not pad the small universities with guessed data. Closing the gap needs a browser crawl of the McGill listing, as UBC has, and is listed as future work.
 
-**Timing (Chapter 1).** `finder.analysis.IndexBenchmark` counts the same word by scanning all 408 documents and by one index lookup, 300 times each. The counts must match, and the index is orders of magnitude faster. On the development VM: `science` 12,886 ms by scan vs 1.7 ms by index, `engineering` 12,699 ms vs 0.13 ms (totals for 300 lookups; same counts, 1,588 and 2,803). Run it with `mvn -q compile exec:java -Dexec.mainClass=finder.analysis.IndexBenchmark`.
+**Timing (Chapter 1, original team measurements before Peng’s local integration).** `finder.analysis.IndexBenchmark` counts the same word by scanning all 408 documents and by one index lookup, 300 times each. The counts must match, and the index is orders of magnitude faster. On the development VM: `science` 12,886 ms by scan vs 1.7 ms by index, `engineering` 12,699 ms vs 0.13 ms (totals for 300 lookups; same counts, 1,588 and 2,803). Run it with `mvn -q compile exec:java -Dexec.mainClass=finder.analysis.IndexBenchmark`.
 
 ## 5. Features in the alumni flow (with screenshots)
 
@@ -134,13 +134,13 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 
 ## 6. Testing
 
-`mvn test` runs 247 JUnit 5 tests in about 15 seconds, with no network access:
+`mvn test` runs 257 JUnit 5 tests using saved fixtures and local HTTP servers, without accessing external websites:
 
 | Test class | Covers |
 |---|---|
 | `text.TextStructuresTest` | AVL tree balance (sorted inserts) and agreement with `TreeSet` on random words, trie counts and completions, edit distance (known values; banded agrees with the full matrix), spell suggestions and did-you-mean, snippets |
 | `text.HtmlParserTest` | Visible text, quoted `>` in attributes, meta values with apostrophes, `<main>` and skip-link start, links, snapshot compaction; back-links, breadcrumbs, title-prefixed headings, repeated blocks and statistics sections dropped; nested documents removed and recompaction idempotent; snippets without stutter |
-| `text.SpellingOnBundledDataTest` | Spelling and completion on the real 406 pages: `machne lea` → machine learning, typo-tolerant completion, the statement check (flags typos, not names, inflections or rare words; offsets; limits) |
+| `text.SpellingOnBundledDataTest` | Spelling and completion on the real saved corpus: `machne lea` → machine learning, typo-tolerant completion, the statement check (flags typos, not names, inflections or rare words; offsets; limits) |
 | `index.IndexTest` | Postings and positions, phrase counts, frequency count, search frequency persistence, malformed lines |
 | `rank.RankingTest` | Heap order and empty-heap errors, keyword signals, merge sort stability, value weights |
 | `regex.RegexTest` | 60 cases of valid and invalid inputs for every field, date parsing, fact extraction, deadline snippets |
@@ -174,5 +174,10 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 - V. I. Levenshtein. "Binary codes capable of correcting deletions, insertions, and reversals." *Soviet Physics Doklady* 10(8), 1966.
 - Oracle. Java SE 21 API: `java.net.http.HttpClient`, `com.sun.net.httpserver`, `java.util.regex`, `javax.crypto` (PBKDF2).
 - Selenium WebDriver documentation (UBC and Alberta listings).
+- Jsoup documentation: https://jsoup.org/ (Toronto main-content parsing).
 - OWASP Cheat Sheet Series: Session Management, CSRF Prevention, Password Storage.
 - Program pages: University of British Columbia (grad.ubc.ca), University of Toronto School of Graduate Studies (sgs.utoronto.ca), University of Alberta (ualberta.ca/graduate-programs), University of Windsor (uwindsor.ca), McGill University (mcgill.ca).
+
+## Peng integration verification
+
+On December 1, 2026, all 245 tests passed with zero failures, errors or skipped tests. The new checks compare four words across all 408 records against independent token counts and the shared index. A real Toronto refresh on November 30 fetched and saved one source page, retained 157 degree records, and reported zero failures. Toronto Computer Science returns `computer ×7` in both the search card and the program detail. These checks and actual screenshots are recorded in [peng-contribution.md](peng-contribution.md). Earlier timing and similarity examples above are the team baseline, not measurements rerun for this integration.

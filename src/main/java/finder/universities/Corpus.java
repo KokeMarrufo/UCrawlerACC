@@ -146,11 +146,29 @@ public final class Corpus {
                             pagesDir.relativize(snapshot).toString().replace('\\', '/'), page.fetchedAt());
                 }
                 if (warnings != null) {
-                    warnings.add(universityId + "/" + id + ": saved page has no text; using catalog fields.");
+                    warnings.add(universityId + "/" + id + ": saved HTML has no text; checking available fallbacks.");
                 }
             } catch (IOException | RuntimeException ex) {
                 if (warnings != null) {
                     warnings.add(universityId + "/" + id + ": could not parse saved page (" + ex.getMessage() + ").");
+                }
+            }
+        }
+        if ("toronto".equals(universityId)) {
+            Path htmlPath = PageStore.pagePath(pagesDir, universityId, id);
+            String fileName = htmlPath.getFileName().toString();
+            Path savedText = htmlPath.resolveSibling(fileName.substring(0, fileName.length() - 5) + ".txt");
+            if (Files.isRegularFile(savedText)) {
+                try {
+                    HtmlParser.ParsedPage page = new finder.sources.toronto.TorontoParser()
+                            .readSnapshot(savedText, program.getUrl());
+                    return new SearchDocument(id, universityId, program.getName(), page.url(), page.text(),
+                            SearchDocument.TextSource.TEXT_SNAPSHOT,
+                            pagesDir.relativize(savedText).toString().replace('\\', '/'), page.fetchedAt());
+                } catch (IOException | RuntimeException ex) {
+                    if (warnings != null) {
+                        warnings.add(universityId + "/" + id + ": could not read original text snapshot (" + ex.getMessage() + ").");
+                    }
                 }
             }
         }

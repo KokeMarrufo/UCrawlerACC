@@ -3,7 +3,6 @@ package finder.sources;
 import finder.crawl.CatalogLoader;
 import finder.crawl.Columns;
 import finder.crawl.CrawlReport;
-import finder.crawl.CsvWriter;
 import finder.crawl.PageFetcher;
 import finder.crawl.PageStore;
 import finder.crawl.Program;
@@ -85,7 +84,7 @@ public final class CrawlPipeline {
             }
         }
 
-        int scraped = refreshPages(source, programs, context, report);
+        int scraped = source.refreshPages(programs, context, report);
         if (scraped > 0) {
             context.log().accept(source.shortName() + ": "
                     + CrawlReport.count(scraped, "empty field", "empty fields") + " filled in from the refreshed pages");
@@ -93,7 +92,7 @@ public final class CrawlPipeline {
         }
         if (changed) {
             try {
-                CsvWriter.save(programs, csv);
+                source.saveCatalog(programs, csv);
             } catch (IOException ex) {
                 report.failure(csv.toString(), "could not save the catalog: " + ex.getMessage());
             }
@@ -117,10 +116,12 @@ public final class CrawlPipeline {
      *       older link redirects to a new one, the alias keeps the program from being added twice.</li>
      *   <li>On a match the cached row wins, but a field it has left empty is filled from the freshly
      *       scraped row. Nothing already in the catalog is overwritten.</li>
+     *   <li>Every cached row is kept, even when several degrees share one page URL (U of T).</li>
      *   <li>Anything else is appended as a new program.</li>
      * </ul>
      */
     public static Merge merge(List<Program> cached, List<Program> discovered, Map<String, String> aliases) {
+        List<Program> result = new ArrayList<>(cached); // every cached row stays, even degrees sharing a page
         Map<String, Program> byUrl = new LinkedHashMap<>();
         Map<String, Program> byAlias = new LinkedHashMap<>();
         for (Program program : cached) {
@@ -140,12 +141,13 @@ public final class CrawlPipeline {
                 Program existing = byUrl.containsKey(key) ? byUrl.get(key) : byAlias.get(key);
                 if (existing == null) {
                     byUrl.put(key, program);
+                    result.add(program);
                 } else {
                     filled += fillBlanks(existing, program);
                 }
             }
         }
-        return new Merge(new ArrayList<>(byUrl.values()), filled);
+        return new Merge(result, filled);
     }
 
     /** Copies each field the cached row has left empty from the scraped row; returns how many. */
@@ -198,7 +200,7 @@ public final class CrawlPipeline {
      * catalog row has left empty are filled from it, as on discovery; nothing is overwritten.
      * Pages already read during this run's discovery are only saved. Returns the fields filled.
      */
-    private static int refreshPages(UniversitySource source, List<Program> programs, CrawlContext context, CrawlReport report) {
+    static int refreshPages(UniversitySource source, List<Program> programs, CrawlContext context, CrawlReport report) {
         FileTime runStarted = FileTime.from(report.started());
         int fetched = 0;
         int result = 0;
