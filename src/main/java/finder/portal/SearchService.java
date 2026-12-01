@@ -5,6 +5,7 @@ import finder.crawl.Program;
 import finder.index.FrequencyCount;
 import finder.index.SearchFrequency;
 import finder.match.ProgramFit;
+import finder.rank.BoyerMoore;
 import finder.rank.KeywordRanker;
 import finder.rank.MergeSort;
 import finder.rank.WeightModel;
@@ -403,7 +404,14 @@ public final class SearchService {
                     matched++;
                 }
             }
-            if (matched == terms.size() || (phrase.size() > 1 && current.corpus().index().phraseCount(phrase, entry.getKey()) > 0)) {
+            // Calculate exact phrase frequency using Boyer-Moore.
+            SearchDocument rankingDocument = current.corpus().document(entry.getKey());
+            int phraseHits = 0;
+            if (phrase.size() > 1 && rankingDocument != null) {
+                phraseHits = BoyerMoore.countPhrase(
+                        rankingDocument.text(), String.join(" ", phrase));
+            }
+            if (matched == terms.size() || phraseHits > 0) {
                 complete.add(entry.getKey());
             }
             if (request.universityId().isEmpty() || request.universityId().equals(program.getUniversityId())) {
@@ -415,7 +423,7 @@ public final class SearchService {
                     }
                 }
                 filtered.put(entry.getKey(), new KeywordRanker.Signals(entry.getValue(), matched, inName,
-                        current.corpus().index().phraseCount(phrase, entry.getKey())));
+                        phraseHits));
             }
         }
         List<Facet> facets = new ArrayList<>();

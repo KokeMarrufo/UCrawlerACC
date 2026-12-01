@@ -239,6 +239,7 @@ final class SearchPage {
                 ? "closest matches first, then best value: tuition, minimum time and offer rate"
                 : "most relevant first")
                 .append(" · ").append(String.format(Locale.US, "%.1f ms", r.micros() / 1000.0)).append("</p>");
+        out.append(rankingDashboard(r));
         out.append("<ol class=\"results\">");
         int rank = (r.page() - 1) * SearchService.PAGE_SIZE;
         for (SearchService.Hit hit : r.hits()) {
@@ -256,6 +257,72 @@ final class SearchPage {
             out.append("</nav>");
         }
         return layout(page, out.toString());
+    }
+
+    /** Displays keyword frequencies for the first three results on this page. */
+    private static String rankingDashboard(SearchService.Result r) {
+        if (r.hits().isEmpty() || r.terms().isEmpty()) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder();
+        out.append("<section class=\"card ranking-dashboard\">")
+                .append("<h2>Search Ranking Overview</h2>")
+                .append("<p class=\"muted small\">Compare keyword mentions, exact phrase matches ")
+                .append("and search result relevance.</p>")
+                .append("<div class=\"ranking-stats\">")
+                .append("<div class=\"ranking-stat\"><span>Matched programs</span><strong>")
+                .append(r.total()).append("</strong></div>")
+                .append("<div class=\"ranking-stat\"><span>Search time</span><strong>")
+                .append(String.format(Locale.US, "%.1f ms", r.micros() / 1000.0))
+                .append("</strong></div>")
+                .append("<div class=\"ranking-stat\"><span>Current page</span><strong>")
+                .append(r.page()).append(" / ").append(r.pages()).append("</strong></div></div>");
+
+        int displayCount = Math.min(3, r.hits().size());
+        List<SearchService.Hit> displayed = r.hits().subList(0, displayCount);
+        int maxFrequency = 1;
+        for (SearchService.Hit hit : displayed) {
+            for (int frequency : hit.termCounts().values()) {
+                maxFrequency = Math.max(maxFrequency, frequency);
+            }
+            maxFrequency = Math.max(maxFrequency, hit.phraseHits());
+        }
+        out.append("<h3>Keyword Frequency Comparison</h3>")
+                .append("<p class=\"muted small\">First ").append(displayCount)
+                .append(" ranked programs on this page. All bars use the same frequency scale.</p>");
+        int rank = (r.page() - 1) * SearchService.PAGE_SIZE;
+        for (SearchService.Hit hit : displayed) {
+            out.append("<div class=\"ranking-chart-item\"><strong>")
+                    .append(++rank).append(". ").append(escape(hit.program().getName()))
+                    .append("</strong>");
+            for (Map.Entry<String, Integer> count : hit.termCounts().entrySet()) {
+                out.append(rankingFrequencyBar(count.getKey(), count.getValue(), maxFrequency, false));
+            }
+            if (r.terms().size() > 1 || hit.phraseHits() > 0) {
+                out.append(rankingFrequencyBar("Exact phrase", hit.phraseHits(), maxFrequency, true));
+            }
+            out.append("</div>");
+        }
+        out.append("<div class=\"ranking-actions\">")
+                .append("<button type=\"button\" class=\"btn small\" data-ranking-action=\"expand\">")
+                .append("Expand all ranking details</button>")
+                .append("<button type=\"button\" class=\"btn small ghost\" data-ranking-action=\"collapse\">")
+                .append("Collapse all</button></div>");
+        return out.append("</section>").toString();
+    }
+
+    /** Creates one frequency bar using a shared maximum value. */
+    private static String rankingFrequencyBar(String label, int frequency,
+                                              int maxFrequency, boolean phrase) {
+        double percentage = frequency * 100.0 / maxFrequency;
+        return new StringBuilder()
+                .append("<div class=\"ranking-bar-row\"><span class=\"ranking-bar-label\">")
+                .append(escape(label)).append("</span>")
+                .append("<div class=\"ranking-bar-track\" aria-hidden=\"true\">")
+                .append("<div class=\"ranking-bar-fill").append(phrase ? " phrase" : "")
+                .append("\" style=\"width:").append(String.format(Locale.US, "%.2f", percentage))
+                .append("%\"></div></div><strong>").append(frequency)
+                .append("</strong></div>").toString();
     }
 
     private static String jsonArray(List<String> values) {
