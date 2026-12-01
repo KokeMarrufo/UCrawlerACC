@@ -46,6 +46,7 @@ public final class CrawlPipeline {
         }
         context.log().accept(source.shortName() + ": " + finder.crawl.CrawlReport.count(programs.size(), "cached program", "cached programs"));
 
+        boolean changed = false;
         if (context.discover() && !context.cancelled().get()) {
             List<Program> discovered;
             try {
@@ -55,16 +56,37 @@ public final class CrawlPipeline {
                 discovered = List.of();
             }
             int before = programs.size();
-            programs = merge(programs, discovered);
+            Merge merged = merge(programs, discovered, snapshotUrls(source, programs, context.pagesDir()));
+            programs = merged.programs();
             context.log().accept(source.shortName() + ": discovery found "
                     + finder.crawl.CrawlReport.count(discovered.size(), "page", "pages") + ", "
-                    + finder.crawl.CrawlReport.count(programs.size() - before, "new program", "new programs"));
-            if (programs.size() > before) {
-                try {
-                    CsvWriter.save(programs, csv);
-                } catch (IOException ex) {
-                    report.failure(csv.toString(), "could not save the catalog: " + ex.getMessage());
-                }
+                    + finder.crawl.CrawlReport.count(programs.size() - before, "new program", "new programs")
+                    + (merged.filledFields() > 0
+                        ? ", " + finder.crawl.CrawlReport.count(merged.filledFields(), "empty field", "empty fields")
+                            + " filled in on cached programs"
+                        : ""));
+            changed = programs.size() > before || merged.filledFields() > 0;
+        }
+
+        // Tuition comes from a separate fee schedule, so it is read on every run, not only on discovery
+        if (!programs.isEmpty() && !context.cancelled().get()) {
+            int fees = 0;
+            try {
+                fees = source.addFees(programs, context, report);
+            } catch (RuntimeException ex) {
+                report.failure(source.listingUrl(), "tuition: " + ex.getMessage());
+            }
+            if (fees > 0) {
+                context.log().accept(source.shortName() + ": "
+                        + finder.crawl.CrawlReport.count(fees, "tuition field", "tuition fields") + " filled in from the fee schedule");
+                changed = true;
+            }
+        }
+        if (changed) {
+            try {
+                CsvWriter.save(programs, csv);
+            } catch (IOException ex) {
+                report.failure(csv.toString(), "could not save the catalog: " + ex.getMessage());
             }
         }
 
@@ -77,19 +99,91 @@ public final class CrawlPipeline {
 
     /** Cached rows win (they carry the richer detail fields); discovered URLs not yet cached are appended. */
     public static List<Program> merge(List<Program> cached, List<Program> discovered) {
+        return merge(cached, discovered, Map.of()).programs();
+    }
+
+    /**
+     * Merges discovered programs into the cached catalog.
+     * <ul>
+     *   <li>A discovered program matches a cached one by normalized URL, or by the URL its saved
+     *       snapshot was really fetched from ({@code aliases}: program id → final URL). When an
+     *       older link redirects to a new one, the alias keeps the program from being added twice.</li>
+     *   <li>On a match the cached row wins, but a field it has left empty is filled from the freshly
+     *       scraped row. Nothing already in the catalog is overwritten.</li>
+     *   <li>Anything else is appended as a new program.</li>
+     * </ul>
+     */
+    public static Merge merge(List<Program> cached, List<Program> discovered, Map<String, String> aliases) {
         Map<String, Program> byUrl = new LinkedHashMap<>();
+        Map<String, Program> byAlias = new LinkedHashMap<>();
         for (Program program : cached) {
-            byUrl.putIfAbsent(key(program), program);
+            byUrl.putIfAbsent(key(program.getUrl()), program);
+            String alias = aliases == null ? null : aliases.get(program.getId());
+            if (alias != null && !alias.isBlank()) {
+                byAlias.putIfAbsent(key(alias), program);
+            }
         }
+        int filled = 0;
         if (discovered != null) {
             for (Program program : discovered) {
-                if (program != null && !program.getUrl().isBlank()) {
-                    byUrl.putIfAbsent(key(program), program);
+                if (program == null || program.getUrl().isBlank()) {
+                    continue;
+                }
+                String key = key(program.getUrl());
+                Program existing = byUrl.containsKey(key) ? byUrl.get(key) : byAlias.get(key);
+                if (existing == null) {
+                    byUrl.put(key, program);
+                } else {
+                    filled += fillBlanks(existing, program);
                 }
             }
         }
-        return new ArrayList<>(byUrl.values());
+        return new Merge(new ArrayList<>(byUrl.values()), filled);
     }
+
+    /** Copies each field the cached row has left empty from the scraped row; returns how many. */
+    static int fillBlanks(Program cached, Program scraped) {
+        int filled = 0;
+        for (String column : finder.crawl.Columns.stored()) {
+            if (column.equals(finder.crawl.Columns.PROGRAM_ID)) {
+                continue;
+            }
+            String value = scraped.getDetail(column);
+            if (cached.getDetail(column).isBlank() && !value.isBlank()) {
+                cached.setDetail(column, value);
+                filled++;
+            }
+        }
+        return filled;
+    }
+
+    /** Program id → the URL its saved snapshot was fetched from, for programs whose link redirects. */
+    static Map<String, String> snapshotUrls(UniversitySource source, List<Program> programs, Path pagesDir) {
+        Map<String, String> urls = new LinkedHashMap<>();
+        if (pagesDir == null) {
+            return urls;
+        }
+        for (Program program : programs) {
+            if (program.getId().isBlank()) {
+                continue;
+            }
+            Path snapshot = PageStore.pagePath(pagesDir, source.id(), program.getId());
+            try {
+                if (Files.isRegularFile(snapshot)) {
+                    String url = finder.text.HtmlParser.extractUrl(Files.readString(snapshot));
+                    if (url != null && !url.isBlank() && !key(url).equals(key(program.getUrl()))) {
+                        urls.put(program.getId(), url);
+                    }
+                }
+            } catch (IOException | RuntimeException ignored) {
+                // An unreadable snapshot only means this program has no alias.
+            }
+        }
+        return urls;
+    }
+
+    /** Result of a merge: the catalog to save and how many empty cached fields were filled in. */
+    public record Merge(List<Program> programs, int filledFields) {}
 
     private static void refreshPages(UniversitySource source, List<Program> programs, CrawlContext context, CrawlReport report) {
         FileTime runStarted = FileTime.from(report.started());
@@ -113,6 +207,16 @@ public final class CrawlPipeline {
                 }
             } catch (IOException ignored) {
                 // Unreadable timestamp: fetch again.
+            }
+            CrawlContext.FetchedPage already = context.fetchedPage(program.getUrl());
+            if (already != null) {
+                try {
+                    PageStore.save(context.pagesDir(), source.id(), program.getId(), already.finalUrl(), already.html());
+                    report.pageSaved();
+                } catch (IOException ex) {
+                    report.failure(program.getUrl(), "could not save snapshot: " + ex.getMessage());
+                }
+                continue;
             }
             try {
                 RobotsTxt robots = context.fetcher().robots(program.getUrl());
@@ -146,8 +250,8 @@ public final class CrawlPipeline {
         }
     }
 
-    private static String key(Program program) {
-        String normalized = WebCrawler.normalize(program.getUrl());
-        return normalized == null ? program.getUrl() : normalized;
+    private static String key(String url) {
+        String normalized = WebCrawler.normalize(url);
+        return normalized == null ? url : normalized;
     }
 }

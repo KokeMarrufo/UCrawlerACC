@@ -81,17 +81,7 @@ public abstract class UniversitySource {
             report.note(shortName() + " builds its listing with JavaScript; refreshing known program pages instead.");
             return found;
         }
-        Pattern follow = programLinkPattern();
-        WebCrawler.Config config = new WebCrawler.Config(
-                shortName() + " discovery",
-                List.of(listingUrl()),
-                follow,
-                skipLinkPattern(),
-                1,
-                Math.max(2, context.maxPages() + 1),
-                context.delayMillis(),
-                context.cancelled());
-        CrawlReport crawl = new WebCrawler(context.fetcher()).crawl(config, page -> {
+        crawlPages(context, report, shortName() + " discovery", List.of(listingUrl()), 1, page -> {
             if (page.depth() == 0) {
                 return;
             }
@@ -100,8 +90,77 @@ public abstract class UniversitySource {
                 found.add(program);
             }
         });
-        report.absorb(crawl);
         return found;
+    }
+
+    /**
+     * Reads this university's published tuition (a fee schedule, which is
+     * separate from the program pages) and fills the tuition columns that are still empty on
+     * {@code programs}. Returns the number of cells filled. The default does nothing; UBC's program
+     * pages already carry tuition.
+     */
+    public int addFees(List<Program> programs, CrawlContext context, CrawlReport report) {
+        return 0;
+    }
+
+    /**
+     * Fetches a fixed list of pages (fee schedules) with the shared crawler: robots.txt, retries,
+     * and the delay between them. It first waits the host's Crawl-delay, because it usually runs
+     * right after another crawl of the same site. The page limit is the list itself, not
+     * {@code --max-pages}, so a short demo run still reads the whole fee schedule. Returns the pages
+     * that were fetched, keyed by normalized requested URL.
+     */
+    protected Map<String, WebCrawler.CrawledPage> fetchPages(CrawlContext context, CrawlReport report, String label,
+                                                            List<String> urls) {
+        Map<String, WebCrawler.CrawledPage> pages = new java.util.LinkedHashMap<>();
+        if (urls.isEmpty() || !politePause(context, urls.get(0), report)) {
+            return pages;
+        }
+        WebCrawler.Config config = new WebCrawler.Config(label, urls, null, null, 0, urls.size(),
+                context.delayMillis(), context.cancelled());
+        report.absorb(new WebCrawler(context.fetcher()).crawl(config,
+                page -> pages.put(WebCrawler.normalize(page.requestedUrl()), page)));
+        return pages;
+    }
+
+    /** Waits the larger of the configured delay and the host's Crawl-delay; false when interrupted. */
+    protected boolean politePause(CrawlContext context, String url, CrawlReport report) {
+        try {
+            Thread.sleep(Math.max(context.delayMillis(), context.fetcher().robots(url).crawlDelayMillis()));
+            return true;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            report.note("Interrupted.");
+            return false;
+        }
+    }
+
+    /**
+     * Runs the shared breadth-first {@link WebCrawler} from {@code seeds}, following this
+     * university's program links up to {@code maxDepth}, and keeps every page below the seeds in
+     * the context so the page refresh does not download it again. With {@code maxDepth} 0 it just
+     * fetches the seeds politely (robots.txt, delay, retries), which is how the Selenium
+     * crawlers fetch the detail pages they found.
+     */
+    protected void crawlPages(CrawlContext context, CrawlReport report, String label, List<String> seeds,
+                              int maxDepth, java.util.function.Consumer<WebCrawler.CrawledPage> visitor) {
+        int budget = maxDepth == 0 ? context.maxPages() : context.maxPages() + seeds.size();
+        WebCrawler.Config config = new WebCrawler.Config(
+                label,
+                seeds,
+                programLinkPattern(),
+                skipLinkPattern(),
+                maxDepth,
+                Math.max(1, budget),
+                context.delayMillis(),
+                context.cancelled());
+        CrawlReport crawl = new WebCrawler(context.fetcher()).crawl(config, page -> {
+            if (maxDepth == 0 || page.depth() > 0) {
+                context.remember(page.requestedUrl(), page.finalUrl(), page.html());
+            }
+            visitor.accept(page);
+        });
+        report.absorb(crawl);
     }
 
     /**
@@ -175,12 +234,12 @@ public abstract class UniversitySource {
     }
 
     /** "Computer Science (M.Sc., Thesis)" → "M.Sc., Thesis". Empty when there is no trailing group. */
-    protected static String parenthetical(String name) {
+    public static String parenthetical(String name) {
         Matcher matcher = PARENTHESES.matcher(name == null ? "" : name.trim());
         return matcher.find() ? matcher.group(1).trim() : "";
     }
 
-    protected static String withoutParenthetical(String name) {
+    public static String withoutParenthetical(String name) {
         return name == null ? "" : PARENTHESES.matcher(name.trim()).replaceAll("").trim();
     }
 

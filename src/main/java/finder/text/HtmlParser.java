@@ -278,9 +278,17 @@ public final class HtmlParser {
         return new ArrayList<>(found);
     }
 
-    private static String inlineText(String html) {
-        String text = TAG.matcher(html).replaceAll(" ");
-        return decode(text).replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
+    /**
+     * Text of one HTML fragment (a table cell, a list item): comments and tags removed, entities
+     * decoded, non-breaking and zero-width spaces dropped, whitespace collapsed. The Alberta detail
+     * scraper uses it to read single fields rather than a whole page.
+     */
+    public static String inlineText(String html) {
+        if (html == null || html.isEmpty()) {
+            return "";
+        }
+        String text = TAG.matcher(COMMENT.matcher(html).replaceAll(" ")).replaceAll(" ");
+        return decode(text).replace('\u00a0', ' ').replace("\u200b", "").replaceAll("\\s+", " ").trim();
     }
 
     private static int indexOfSeparator(String text) {
