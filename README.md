@@ -32,7 +32,7 @@ Alumni can also create their own account on the landing page. The old `admin`/`a
 mvn test
 ```
 
-There are 235 JUnit 5 tests. None of them touch the network: the crawler tests use a fake site and a local HTTP server, and the portal tests start a real server on a free port with a temporary data folder.
+There are 245 JUnit 5 tests. None of them touch the network: the crawler tests use a fake site and a local HTTP server, and the portal tests start a real server on a free port with a temporary data folder.
 
 ## Demo walkthrough (the whole flow, about 7 minutes)
 
@@ -66,7 +66,7 @@ Each setting is read from a `-D` system property, then an environment variable, 
 | Delay between page requests (ms) | `finder.crawlDelay` | `FINDER_CRAWL_DELAY_MS` | `700` |
 | Pages per crawl | `finder.maxPages` | `FINDER_MAX_PAGES` | `400` |
 | Add the three demo applications on start-up | `finder.seedDemo` | `FINDER_SEED_DEMO` | `true` |
-| ChromeDriver (UBC listing only) | `webdriver.chrome.driver` | `CHROMEDRIVER` or `CHROME_DRIVER_PATH` | Selenium Manager when Chrome is installed |
+| ChromeDriver (UBC and Alberta listings) | `webdriver.chrome.driver` | `CHROMEDRIVER` or `CHROME_DRIVER_PATH` | Selenium Manager when Chrome is installed |
 | Let Selenium Manager supply the driver | `finder.seleniumManager` | `FINDER_SELENIUM_MANAGER` | `true` |
 
 Example: `mvn -q compile exec:java -Dportal.port=9000`.
@@ -84,8 +84,36 @@ mvn -q compile exec:java -Dexec.mainClass=finder.analysis.IndexBenchmark
 
 - A refresh fetches each program page again (plain HTTP with timeouts, retries and a size cap), parses it, and saves a compact snapshot under `data/pages/<university>/`. If a page fails, its old snapshot is kept. The catalog CSV is replaced atomically and never with an empty file.
 - `--discover` also walks the university's program listing (breadth-first, same host and path prefix only) to add new programs. Existing rows are never dropped.
-- Known limitation: the UBC listing needs a browser (see [UBC listing with Selenium](#ubc-listing-with-selenium)), and the Alberta and McGill listings are built with JavaScript, so `--discover` cannot read them. Their program lists come from the group's combined export in `data/import/`. Refreshing program pages works for all five universities without a browser.
+- Known limitation: the UBC listing needs a browser (see [UBC listing with Selenium](#ubc-listing-with-selenium)), and so does the Alberta listing (see [Alberta listing with Selenium](#alberta-listing-with-selenium)). The McGill listing is built with JavaScript, so `--discover` cannot read it. Its program list comes from the group's combined export in `data/import/`. Refreshing program pages works for all five universities without a browser.
 - `IndexBenchmark` times a full scan against an index lookup. It is a measurement for the report and is not part of the portal.
+
+## Alberta listing with Selenium
+
+Alberta's program list is a JavaScript search page, so `alberta --discover` drives Chrome with Selenium (`finder.sources.alberta.AlbertaSeleniumCrawler`) and gets its driver the same way as UBC (see [UBC listing with Selenium](#ubc-listing-with-selenium)). The program pages themselves are plain HTML, so they are fetched over HTTP by the shared `WebCrawler`/`HttpPageFetcher` (robots.txt, Crawl-delay, retries, size cap) and read by `AlbertaDetailScraper`.
+
+| How programs are found | Detail scraper reads | Classes |
+|---|---|---|
+| The Coveo search page, filtered by each *Program Type* value and paged (about 300 programs) | The *Additional information* box (faculty, delivery mode, type, degree level), *Why study this program?*, maximum completion time, GPA, English tests | `AlbertaSeleniumCrawler`, `AlbertaDetailScraper` |
+
+The new catalog columns *Minimum Admission Average* and *English Requirement* are filled by the Alberta scraper. Catalogs written before them still load.
+
+### Alberta tuition
+
+Only UBC puts tuition on its program pages, so every Alberta crawl (a refresh or `--discover`) also reads Alberta's fee schedule and fills the tuition columns that are still empty (nothing in the catalog is overwritten):
+
+| Fee source | What each program gets |
+|---|---|
+| The two *Instructional Fees* pages (domestic, international), newest admission cohort | Thesis-based: the yearly program fee; course-based: the rate per credit. These are the *standard* rates: Alberta lists programs with non-standard fees (the MBA, for example) in a Google Doc the crawler cannot read, and the crawl report says so |
+
+Per-credit rates are shown on the program page. Only a yearly figure is used by *Fits my budget*. Measured on 1 December 2026: the Alberta fee pages add a few seconds to a run.
+
+A short demo run, into an empty folder so the bundled catalog stays as submitted (Alberta needs Chrome, like UBC):
+
+```bash
+mvn -q compile exec:java -Dfinder.data=/tmp/demo -Dexec.mainClass=finder.sources.CrawlMain -Dexec.args="alberta --discover --max-pages 5"
+```
+
+Measured on 1 December 2026: Alberta 5 programs in 17 s, and the full Alberta run read all 298 programs in 5½ minutes with no failures.
 
 ## UBC listing with Selenium
 

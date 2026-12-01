@@ -51,8 +51,8 @@ final class ProgramPage {
         fact(out, "Format", profile.format().label());
         fact(out, "Delivery", profile.delivery() == ProgramProfile.Delivery.UNKNOWN ? "Not published"
                 : orDash(p.getDetail(Columns.MODE_OF_DELIVERY)));
-        fact(out, "Tuition (domestic)", profile.tuitionDomestic() == null ? "Not published" : ProgramFit.money(profile.tuitionDomestic()) + " per year");
-        fact(out, "Tuition (international)", profile.tuitionInternational() == null ? "Not published" : ProgramFit.money(profile.tuitionInternational()) + " per year");
+        fact(out, "Tuition (domestic)", tuition(profile.tuitionDomestic(), p, false));
+        fact(out, "Tuition (international)", tuition(profile.tuitionInternational(), p, true));
         ProgramProfile.Deadline deadline = profile.deadline(false, m.today());
         fact(out, "Application deadline", deadline == null ? "Not published" : DAY.format(deadline.date())
                 + (deadline.open() ? " · " + ChronoUnit.DAYS.between(m.today(), deadline.date()) + " days left" : " · passed")
@@ -338,5 +338,17 @@ final class ProgramPage {
             }
         }
         out.append("</div>");
+    }
+
+    /**
+     * The yearly tuition when the catalog has one; otherwise the rate per credit (course-based
+     * programs), labelled as such. Only the yearly figure is used by the budget filter.
+     */
+    static String tuition(Double yearly, Program p, boolean international) {
+        if (yearly != null) {
+            return ProgramFit.money(yearly) + " per year";
+        }
+        String credit = p.getDetail(international ? Columns.TUITION_CREDIT_INTERNATIONAL : Columns.TUITION_CREDIT_DOMESTIC);
+        return credit.isBlank() ? "Not published" : credit + " per credit";
     }
 }

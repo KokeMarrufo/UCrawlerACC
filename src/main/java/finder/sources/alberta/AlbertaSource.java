@@ -1,30 +1,51 @@
 package finder.sources.alberta;
 
 import finder.crawl.Columns;
+import finder.crawl.CrawlReport;
+import finder.crawl.DriverConfig;
+import finder.crawl.HttpPageFetcher;
 import finder.crawl.Program;
+import finder.crawl.WebCrawler;
+import finder.sources.CrawlContext;
 import finder.sources.UniversitySource;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * University of Alberta. The graduate program finder is rendered in the browser, so the listing
- * HTML carries no program links; this adapter refreshes the known program pages and normalizes the
- * group's earlier export, where Alberta stores the degree and the subject in separate columns.
+ * University of Alberta. The graduate program finder is a Coveo search page rendered in the
+ * browser, so discovery has two phases:
+ * <ol>
+ *   <li>{@link AlbertaSeleniumCrawler} drives Chrome through the listing, filtered by program type
+ *       and paged, and reads each result card;</li>
+ *   <li>the program pages are plain HTML, so the shared crawler fetches them over HTTP (robots.txt,
+ *       delay, retries) and {@link AlbertaDetailScraper} reads the fields the cards lack.</li>
+ * </ol>
+ * Without Chrome or a ChromeDriver the listing cannot be read; the known program pages are still
+ * refreshed. Rows from the group's earlier export store the degree and the subject in separate
+ * columns, which {@link #programName} joins the same way the listing cards are named.
  */
 public final class AlbertaSource extends UniversitySource {
     @Override public String id() { return "alberta"; }
     @Override public String name() { return "University of Alberta"; }
     @Override public String shortName() { return "Alberta"; }
     @Override public String location() { return "Edmonton, AB"; }
-    @Override public String listingUrl() { return "https://www.ualberta.ca/en/graduate-programs/index.html"; }
+    @Override public String listingUrl() { return AlbertaSeleniumCrawler.LISTING_URL; }
     @Override public String idPrefix() { return "UA"; }
     @Override public boolean listingIsCrawlable() { return false; }
 
     @Override
     public String crawlerDescription() {
-        return "HTTP refresh of known program pages (listing is rendered by JavaScript)";
+        String driver = DriverConfig.resolve();
+        if (driver == null) {
+            return "Selenium crawler (no ChromeDriver and no Chrome: refreshes known program pages only)";
+        }
+        return "Selenium crawler with program-type filters and paging, then an HTTP detail scraper"
+                + (DriverConfig.usesSeleniumManager(driver) ? " (driver from Selenium Manager)" : "");
     }
 
     @Override
@@ -32,27 +53,119 @@ public final class AlbertaSource extends UniversitySource {
         return Pattern.compile("ualberta\\.ca/en/graduate-programs/(?!index)[a-z0-9-]+\\.html$");
     }
 
+    @Override
+    public List<Program> discover(CrawlContext context, CrawlReport report) {
+        String driver = DriverConfig.resolve();
+        if (driver == null) {
+            report.note("Alberta needs Chrome to read its listing and no ChromeDriver or Chrome is available, "
+                    + "so only the known program pages are refreshed.");
+            report.method(CrawlReport.METHOD_HTTP_FALLBACK);
+            return List.of();
+        }
+        try {
+            if (!context.fetcher().robots(listingUrl()).allows(listingUrl())) {
+                report.blockedByRobots(listingUrl());
+                return List.of();
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return List.of();
+        }
+        report.method(CrawlReport.METHOD_SELENIUM);
+        boolean headless = Boolean.parseBoolean(System.getProperty("finder.headless", "true"));
+        List<Program> listed = AlbertaSeleniumCrawler.crawl(driver, headless, HttpPageFetcher.userAgent(),
+                context.maxPages(), context.cancelled(), report, context.log());
+        return readDetailPages(listed, context, report);
+    }
+
+    /**
+     * Phase two: fetches each listed program's page with the shared crawler and lets
+     * {@link AlbertaDetailScraper} complete the row. A page that fails keeps the listing's fields.
+     */
+    List<Program> readDetailPages(List<Program> programs, CrawlContext context, CrawlReport report) {
+        Map<String, Program> byUrl = new LinkedHashMap<>();
+        for (Program program : programs) {
+            // Listing rows arrive without an id; it hashes the URL and the name, as for the imported rows
+            if (program.getId().isBlank()) {
+                program.setDetail(Columns.PROGRAM_ID, generatedId(program.getUrl() + "|" + program.getName()));
+            }
+            String key = WebCrawler.normalize(program.getUrl());
+            if (key != null) {
+                byUrl.putIfAbsent(key, program);
+            }
+        }
+        if (byUrl.isEmpty()) {
+            return new ArrayList<>(programs);
+        }
+        crawlPages(context, report, shortName() + " program pages", new ArrayList<>(byUrl.keySet()), 0,
+                page -> AlbertaDetailScraper.scrape(page.finalUrl(), page.html(),
+                        byUrl.get(WebCrawler.normalize(page.requestedUrl())), this));
+        return new ArrayList<>(byUrl.values());
+    }
+
+    /**
+     * Tuition from the two Instructional Fees pages ({@link AlbertaFeeSchedule}): thesis-based
+     * programs get the yearly program fee, course-based programs the rate per credit.
+     */
+    @Override
+    public int addFees(List<Program> programs, CrawlContext context, CrawlReport report) {
+        Map<String, WebCrawler.CrawledPage> pages = fetchPages(context, report, shortName() + " tuition",
+                List.of(AlbertaFeeSchedule.DOMESTIC_URL, AlbertaFeeSchedule.INTERNATIONAL_URL));
+        WebCrawler.CrawledPage domesticPage = pages.get(WebCrawler.normalize(AlbertaFeeSchedule.DOMESTIC_URL));
+        WebCrawler.CrawledPage internationalPage = pages.get(WebCrawler.normalize(AlbertaFeeSchedule.INTERNATIONAL_URL));
+        AlbertaFeeSchedule.Rates domestic = AlbertaFeeSchedule.parse(domesticPage == null ? null : domesticPage.html());
+        AlbertaFeeSchedule.Rates international = AlbertaFeeSchedule.parse(internationalPage == null ? null : internationalPage.html());
+        if (domestic.isEmpty() && international.isEmpty()) {
+            report.failure(AlbertaFeeSchedule.DOMESTIC_URL, "no standard tuition rates found on the Instructional Fees pages");
+            return 0;
+        }
+        context.log().accept(shortName() + ": standard tuition, domestic (" + domestic.cohort() + ") thesis "
+                + orNone(domestic.thesisPerYear()) + "/year, course " + orNone(domestic.coursePerCredit()) + "/credit; "
+                + "international (" + international.cohort() + ") thesis " + orNone(international.thesisPerYear())
+                + "/year, course " + orNone(international.coursePerCredit()) + "/credit");
+        report.note("Alberta tuition is the standard rate for each program type. Programs on Alberta's non-standard "
+                + "fee list (kept in a Google Doc the crawler cannot read) may be charged differently.");
+        int filled = 0;
+        for (Program program : programs) {
+            filled += AlbertaFeeSchedule.apply(program, domestic, international);
+        }
+        return filled;
+    }
+
+    private static String orNone(String value) {
+        return value.isEmpty() ? "none" : value;
+    }
+
+    @Override
+    public Program extractProgram(String url, String html) {
+        return AlbertaDetailScraper.scrape(url, html, null, this);
+    }
+
     /**
      * "Master of Science" + "Biochemistry" becomes "Master of Science in Biochemistry".
      * When the degree already names the subject ("Master of Accounting" / "Accounting") the degree
-     * alone is used, and combined degrees keep the subject first.
+     * alone is used, and combined degrees keep the subject first. French degree titles carry the
+     * English title in parentheses; the English one is used in the name.
      */
+    static String programName(String degree, String subject) {
+        String englishDegree = parenthetical(degree).isEmpty() ? degree : parenthetical(degree);
+        if (englishDegree.isEmpty()) {
+            return subject;
+        }
+        if (subject.isEmpty() || englishDegree.toLowerCase(Locale.ROOT).contains(subject.toLowerCase(Locale.ROOT))) {
+            return englishDegree;
+        }
+        if (englishDegree.contains(",")) {
+            return subject + " (" + englishDegree + ")";
+        }
+        return englishDegree + " in " + subject;
+    }
+
     @Override
     public Program fromCombinedRow(Map<String, String> row) {
         String degree = first(row, "Degree");
-        // French degree titles carry the English title in parentheses: use the English one in the name.
-        String englishDegree = parenthetical(degree).isEmpty() ? degree : parenthetical(degree);
         String subject = first(row, Columns.PROGRAM_NAME);
-        String name;
-        if (englishDegree.isEmpty()) {
-            name = subject;
-        } else if (englishDegree.toLowerCase(Locale.ROOT).contains(subject.toLowerCase(Locale.ROOT))) {
-            name = englishDegree;
-        } else if (englishDegree.contains(",")) {
-            name = subject + " (" + englishDegree + ")";
-        } else {
-            name = englishDegree + " in " + subject;
-        }
+        String name = programName(degree, subject);
         String url = first(row, "Program Link", Columns.URL);
         String faculty = first(row, "Faculty / Department");
         Program program = new Program(subject, name, faculty, url);
