@@ -392,19 +392,20 @@ public final class SearchService {
         Map<String, Integer> facetsCount = new HashMap<>();
         Map<String, KeywordRanker.Signals> filtered = new HashMap<>();
         java.util.Set<String> complete = new java.util.HashSet<>();
+        // Page ranking: the index picks the candidate pages (those with at least one query word).
+        // Per-word counts are found with KMP over each candidate's page text (Simran); phrase hits
+        // come from the index's word positions, which is cheaper than scanning every candidate.
+        // Boyer–Moore (Meng) counts the phrase only on the results displayed on this page.
+        Map<String, FrequencyCount.PageMatch> matches = new HashMap<>();
         for (Map.Entry<String, Integer> entry : all.entrySet()) {
             Program program = current.corpus().programById(entry.getKey());
             if (program == null || (evaluation != null && !fitById.containsKey(entry.getKey()))) {
                 continue;
             }
             facetsCount.merge(program.getUniversityId(), 1, Integer::sum);
-            int matched = 0;
-            for (String term : terms) {
-                if (current.corpus().index().frequency(term, entry.getKey()) > 0) {
-                    matched++;
-                }
-            }
-            // Use the positional inverted index for efficient phrase ranking.
+            FrequencyCount.PageMatch words = current.counts().match(terms, null, entry.getKey());
+            matches.put(entry.getKey(), words);
+            int matched = words.matchedTerms();
             int phraseHits = current.corpus().index().phraseCount(phrase, entry.getKey());
             if (matched == terms.size() || phraseHits > 0) {
                 complete.add(entry.getKey());
@@ -417,7 +418,7 @@ public final class SearchService {
                         inName++;
                     }
                 }
-                filtered.put(entry.getKey(), new KeywordRanker.Signals(entry.getValue(), matched, inName,
+                filtered.put(entry.getKey(), new KeywordRanker.Signals(words.occurrences(), matched, inName,
                         phraseHits));
             }
         }
@@ -467,7 +468,7 @@ public final class SearchService {
                     : BoyerMoore.countPhrase(document.text(), phraseText);
             hits.add(new Hit(program, document, current.corpus().universityName(program.getUniversityId()),
                     hit.score(), hit.nameTerms(), displayedPhraseHits, phraseText,
-                    current.counts().counts(terms, hit.docId()),
+                    matches.get(hit.docId()).termCounts(),
                     Snippet.around(document.text(), termSet, 240),
                     current.corpus().profile(hit.docId()), values.get(hit.docId()),
                     current.corpus().facts(hit.docId()).requirements(), fitById.get(hit.docId())));

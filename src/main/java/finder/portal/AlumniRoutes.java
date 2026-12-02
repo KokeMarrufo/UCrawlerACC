@@ -109,6 +109,31 @@ final class AlumniRoutes {
                 ProgramPage.render(c.page(program.getName(), "search"), model));
     }
 
+    /** {@code /compare?id=A&id=B[&id=C…]}: the picked programs side by side. */
+    void comparePage(Ctx c) throws IOException {
+        AuthStore.User user = requireUser(c);
+        if (user == null) {
+            return;
+        }
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        for (String id : Web.queryAll(c.ex, "id")) {
+            for (String piece : id.split(",")) {
+                if (!piece.isBlank() && !ids.contains(piece.trim())) {
+                    ids.add(piece.trim());
+                }
+            }
+        }
+        boolean international = "international".equals(c.param("residency"));
+        String q = c.param("q");
+        if (q.length() > SearchService.MAX_QUERY_LENGTH) {
+            q = "";
+        }
+        finder.match.ProgramComparison.Result result = finder.match.ProgramComparison.compare(
+                search.corpus(), ids, international, AppConfig.today());
+        ComparePage.Model model = new ComparePage.Model(result, ids, international, q);
+        Web.html(c.ex, result.ok() ? 200 : 400, ComparePage.render(c.page("Compare programs", "search"), model));
+    }
+
     void apply(Ctx c) throws IOException {
         AuthStore.User user = requireRole(c, false);
         if (user == null) {
