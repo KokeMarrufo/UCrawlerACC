@@ -2,7 +2,6 @@ package finder.sources;
 
 import finder.crawl.CatalogLoader;
 import finder.crawl.CrawlReport;
-import finder.crawl.CsvWriter;
 import finder.crawl.PageFetcher;
 import finder.crawl.PageStore;
 import finder.crawl.Program;
@@ -14,9 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * The shared half of every crawl: load the cached catalog, optionally discover new programs with
@@ -61,14 +58,14 @@ public final class CrawlPipeline {
                     + finder.crawl.CrawlReport.count(programs.size() - before, "new program", "new programs"));
             if (programs.size() > before) {
                 try {
-                    CsvWriter.save(programs, csv);
+                    source.saveCatalog(programs, csv);
                 } catch (IOException ex) {
                     report.failure(csv.toString(), "could not save the catalog: " + ex.getMessage());
                 }
             }
         }
 
-        refreshPages(source, programs, context, report);
+        source.refreshPages(programs, context, report);
         report.programs(programs.size());
         report.finish();
         context.log().accept(report.summary());
@@ -77,21 +74,24 @@ public final class CrawlPipeline {
 
     /** Cached rows win (they carry the richer detail fields); discovered URLs not yet cached are appended. */
     public static List<Program> merge(List<Program> cached, List<Program> discovered) {
-        Map<String, Program> byUrl = new LinkedHashMap<>();
+        List<Program> result = new ArrayList<>(cached);
+        java.util.Set<String> urls = new java.util.HashSet<>();
         for (Program program : cached) {
-            byUrl.putIfAbsent(key(program), program);
+            urls.add(key(program));
         }
         if (discovered != null) {
             for (Program program : discovered) {
                 if (program != null && !program.getUrl().isBlank()) {
-                    byUrl.putIfAbsent(key(program), program);
+                    if (urls.add(key(program))) {
+                        result.add(program);
+                    }
                 }
             }
         }
-        return new ArrayList<>(byUrl.values());
+        return result;
     }
 
-    private static void refreshPages(UniversitySource source, List<Program> programs, CrawlContext context, CrawlReport report) {
+    static void refreshPages(UniversitySource source, List<Program> programs, CrawlContext context, CrawlReport report) {
         FileTime runStarted = FileTime.from(report.started());
         int fetched = 0;
         for (Program program : programs) {

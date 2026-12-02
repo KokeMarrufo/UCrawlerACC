@@ -8,7 +8,7 @@
 
 ### 0:00 – 0:45 · Opening — `[[speaker 1]]`
 
-"We are `[[group name]]`. Our variant is graduate programs at five Canadian universities: UBC, Toronto, Alberta, Windsor and McGill. Our users are alumni looking for their next degree. We built one portal: an alumnus searches the official program pages, compares what fits and applies, and an advisor reviews it. Everything you will see runs offline on 408 programs and 406 crawled pages that ship with the project."
+"We are Group 8. Our variant is graduate programs at five Canadian universities: UBC, Toronto, Alberta, Windsor and McGill. Our users are alumni looking for their next degree. We built one portal: an alumnus searches the official program pages, compares what fits and applies, and an advisor reviews it. Everything you will see runs offline on 408 programs with saved text that ship with the project."
 
 *Show the landing page: the five university counts.*
 
@@ -36,7 +36,7 @@
 
 "A word that is on no page is corrected, the search runs on the correction and says so. If I insist on the misspelling…" *(click "Search for enginering anyway")* "…I get alternatives within two edits, closest first."
 
-### 2:45 – 4:15 · Results: index, ranking, frequency — `[[owner of inverted index]]`, `[[owner of page ranking]]`, `[[owner of frequency count]]`
+### 2:45 – 4:15 · Results: index, ranking, frequency — Peng Guo (index and frequency), `[[owner of page ranking]]`
 
 *Search `data science`. Point at the university chips.*
 
@@ -44,7 +44,7 @@
 
 *Point at `data ×25 science ×22` on the first card.*
 
-"**Frequency count** is the number of occurrences of a word in one URL: the length of one posting list, so it costs O(1) after two hash lookups."
+"**Frequency count** shows how often a word appears in one saved source page. Result cards reuse the index counts. The program detail page reads the same stored index counts. Peng is responsible for frequency counting and inverted indexing, retaining the existing implementation. Toronto Computer Science currently shows computer seven times."
 
 *Open "Why this rank?".*
 
@@ -106,7 +106,7 @@
 
 ### 7:45 – 8:30 · Quality and close — `[[speaker 1]]`
 
-"Behind this are 235 JUnit tests: every data structure, the regex patterns, the crawler against a fake site, and the full alumni journey over HTTP, plus tests that fail if a page is named after a course feature or feature code uses a library sort. Passwords use PBKDF2, forms carry CSRF tokens, and errors never show a stack trace. Thank you; we're happy to take questions."
+"Behind this are 243 JUnit tests: every data structure, the regex patterns, the crawler against a fake site, and the full alumni journey over HTTP, plus tests that fail if a page is named after a course feature or feature code uses a library sort. Passwords use PBKDF2, forms carry CSRF tokens, and errors never show a stack trace. Thank you; we're happy to take questions."
 
 ---
 
@@ -119,3 +119,5 @@
 5. Apply: bad email and GPA → fix → statement `I want to deepen my knowlege of applied reserch.` → click the two fixes → choose a term → submit.
 6. Advisor tab → open Omar Haddad's flagged statement → accept the application → *Program data* → *Start crawl* for Windsor. To make it shorter, start the portal with `-Dfinder.maxPages=5`.
 7. (If asked) alumnus tab → *My applications* shows *Accepted*.
+
+Peng’s updated local demonstration and attribution are in [peng-contribution.md](peng-contribution.md). Earlier performance and similarity examples in this team script are baseline examples; the local integration verification uses the screenshots in `peng-screenshots/`.
