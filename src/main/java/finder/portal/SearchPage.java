@@ -246,6 +246,15 @@ final class SearchPage {
             out.append(resultCard(hit, rank, m.q()));
         }
         out.append("</ol>");
+        // Side-by-side comparison: each card's "Compare" box belongs to this form (no nested forms). It
+        // comes after the list so it stays pinned to the bottom of the window while scrolling;
+        // app.js keeps picks across pages and searches and shows them in the tray.
+        out.append("<form id=\"compareform\" class=\"comparetray\" method=\"get\" action=\"/compare\" data-max=\"")
+                .append(finder.match.ProgramComparison.MAX_PROGRAMS).append("\"><input type=\"hidden\" name=\"q\" value=\"")
+                .append(escape(m.q())).append("\"><span class=\"traytext\">Tick <b>Compare</b> on 2 to ")
+                .append(finder.match.ProgramComparison.MAX_PROGRAMS)
+                .append(" programs to see them side by side.</span><span class=\"traypicks\"></span>")
+                .append("<button type=\"submit\" class=\"btn primary\">Compare selected</button></form>");
         if (r.pages() > 1) {
             out.append("<nav class=\"pager\" aria-label=\"Pages\">");
             String pageBase = base + (m.uni().isEmpty() ? "" : "&uni=" + encode(m.uni()));
@@ -280,6 +289,11 @@ final class SearchPage {
         return out.toString();
     }
 
+    private static String universityShort(String id) {
+        var source = finder.sources.SourceRegistry.byId(id);
+        return source == null ? id : source.shortName();
+    }
+
     private static String resultCard(SearchService.Hit hit, int rank, String q) {
         Program program = hit.program();
         ProgramProfile profile = hit.profile();
@@ -287,6 +301,9 @@ final class SearchPage {
                 .append("</div><div class=\"result-body\"><div class=\"result-top\"><span class=\"uni-badge u-")
                 .append(escape(program.getUniversityId())).append("\">").append(escape(hit.universityName()))
                 .append("</span>");
+        out.append("<label class=\"pick\"><input type=\"checkbox\" name=\"id\" form=\"compareform\" value=\"")
+                .append(escape(program.getId())).append("\" data-name=\"").append(escape(universityShort(program.getUniversityId()) + " · " + program.getName()))
+                .append("\"> Compare</label>");
         if (profile != null) {
             out.append("<span class=\"tag\">").append(escape(profile.level().label())).append("</span>");
             if (profile.format() != ProgramProfile.Format.UNKNOWN) {

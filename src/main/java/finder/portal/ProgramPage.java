@@ -274,7 +274,10 @@ final class ProgramPage {
                     .append(Math.round(match.pageScore() * 100)).append("% alike, program name ")
                     .append(Math.round(match.nameScore() * 100)).append("% alike\">").append(match.percent())
                     .append("% ").append(match.percent() >= 40 ? "close match" : "related").append("</span>")
-                    .append(s.closed() ? " <span class=\"pill muted\">closed</span>" : "").append("</div>");
+                    .append(s.closed() ? " <span class=\"pill muted\">closed</span>" : "")
+                    .append(" <a class=\"small\" href=\"").append(escape("/compare?id=" + encode(m.program().getId())
+                            + "&id=" + encode(match.docId()) + (m.backQuery().isBlank() ? "" : "&q=" + encode(m.backQuery()))))
+                    .append("\">Compare side by side</a></div>");
             if (!match.sharedTopics().isEmpty()) {
                 out.append("<small>Both pages focus on ").append(escape(String.join(", ", match.sharedTopics())))
                         .append("</small>");

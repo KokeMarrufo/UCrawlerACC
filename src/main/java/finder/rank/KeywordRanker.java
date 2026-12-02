@@ -9,6 +9,10 @@ import java.util.Map;
 /**
  * Page ranking by keyword occurrence.
  *
+ * <p>The occurrence signals (how often each word occurs, how many distinct words occur, how often
+ * the query occurs as a phrase) are counted with Knuth–Morris–Pratt over each candidate page's text,
+ * see {@code FrequencyCount.match} and {@code finder.text.Kmp}.
+ *
  * <p>A page ranks higher when it contains more of the distinct query words; then when it uses the
  * query as an exact phrase at all; then when more query words are in the program's name (generic
  * degree words such as "master" are not counted, nor "science" right after "Master of", see

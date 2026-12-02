@@ -1,6 +1,7 @@
 package finder.index;
 
 import finder.rank.BinaryHeap;
+import finder.text.Kmp;
 import finder.text.Tokens;
 
 import java.util.ArrayList;
@@ -9,13 +10,18 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Frequency count: how many times a word occurs on one program page (one URL), read from the
- * inverted index, plus the most frequent content words of a page for the "page insights" panel.
- * An unknown page is an error, not a count of zero.
+ * Frequency count: how many times a searched word or phrase occurs on one program page (one URL),
+ * plus the most frequent content words of a page for the "page insights" panel. An unknown page is
+ * an error, not a count of zero.
+ *
+ * <p>When the page text is available the count is found with {@link Kmp} (Knuth–Morris–Pratt),
+ * matching whole words in O(n + m) over the page. Without page text it falls back to the inverted
+ * index; both give the same number for a single word.
  */
 public final class FrequencyCount {
     /**
@@ -47,9 +53,17 @@ public final class FrequencyCount {
     static final Set<String> URL_PIECES = Set.of("http", "https", "www", "html", "htm", "php", "aspx");
 
     private final InvertedIndex index;
+    /** Page text by document id, or null to count from the index only. */
+    private final Function<String, String> pageText;
+    private final Map<String, String> normalizedPages = new java.util.concurrent.ConcurrentHashMap<>();
 
     public FrequencyCount(InvertedIndex index) {
+        this(index, null);
+    }
+
+    public FrequencyCount(InvertedIndex index, Function<String, String> pageText) {
         this.index = index;
+        this.pageText = pageText;
     }
 
     public Result count(String word, String docId) {
@@ -63,19 +77,91 @@ public final class FrequencyCount {
         if (tokens.size() != 1) {
             return Result.error("Count one word at a time (letters only, at least two).");
         }
-        return Result.ok(tokens.get(0), index.frequency(tokens.get(0), docId));
+        String normalized = normalizedPage(docId);
+        int count = normalized == null ? index.frequency(tokens.get(0), docId)
+                : Kmp.countInNormalized(normalized, Kmp.normalize(tokens.get(0)));
+        return Result.ok(tokens.get(0), count);
     }
 
-    /** Per-term counts for a result card: "machine ×12, learning ×9". */
+    /**
+     * Per-term counts for a result card: "machine ×12, learning ×9". The page is normalized once
+     * and each term is a KMP scan over it.
+     */
     public Map<String, Integer> counts(List<String> terms, String docId) {
         Map<String, Integer> out = new java.util.LinkedHashMap<>();
         if (terms == null) {
             return out;
         }
+        String normalized = normalizedPage(docId);
         for (String term : terms) {
-            out.put(term, index.frequency(term, docId));
+            out.put(term, normalized == null ? index.frequency(term, docId)
+                    : Kmp.countInNormalized(normalized, Kmp.normalize(term)));
         }
         return out;
+    }
+
+    /**
+     * How many times a whole phrase ("machine learning") occurs on a page, found with KMP. Without
+     * page text it falls back to the index's position lists.
+     */
+    public int phraseCount(List<String> words, String docId) {
+        if (words == null || words.isEmpty() || docId == null) {
+            return 0;
+        }
+        String normalized = normalizedPage(docId);
+        return normalized == null ? index.phraseCount(words, docId)
+                : Kmp.countInNormalized(normalized, Kmp.normalize(String.join(" ", words)));
+    }
+
+    /**
+     * Everything page ranking needs from one page, found with KMP over the page text: how often each
+     * query word occurs and how often the whole query occurs as a phrase.
+     */
+    public PageMatch match(List<String> terms, List<String> phrase, String docId) {
+        Map<String, Integer> termCounts = counts(terms, docId);
+        int phraseHits = phrase == null || phrase.size() < 2 ? 0 : phraseCount(phrase, docId);
+        return new PageMatch(termCounts, phraseHits);
+    }
+
+    /** A page's words, normalized for KMP once and then kept (pages are read-only after loading). */
+    private String normalizedPage(String docId) {
+        if (pageText == null || docId == null) {
+            return null;
+        }
+        String cached = normalizedPages.get(docId);
+        if (cached != null) {
+            return cached;
+        }
+        String text = pageText.apply(docId);
+        if (text == null) {
+            return null;
+        }
+        String normalized = Kmp.normalize(text);
+        normalizedPages.putIfAbsent(docId, normalized);
+        return normalized;
+    }
+
+    /** Per-word KMP counts and phrase hits of one page. */
+    public record PageMatch(Map<String, Integer> termCounts, int phraseHits) {
+        /** Total occurrences of all query words. */
+        public int occurrences() {
+            int total = 0;
+            for (int n : termCounts.values()) {
+                total += n;
+            }
+            return total;
+        }
+
+        /** How many distinct query words occur at least once. */
+        public int matchedTerms() {
+            int matched = 0;
+            for (int n : termCounts.values()) {
+                if (n > 0) {
+                    matched++;
+                }
+            }
+            return matched;
+        }
     }
 
     /**

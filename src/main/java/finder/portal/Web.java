@@ -54,6 +54,22 @@ public final class Web {
         return values;
     }
 
+    /** Every value of a query parameter that may repeat ({@code ?id=A&id=B}), in order. */
+    public static java.util.List<String> queryAll(HttpExchange exchange, String name) {
+        java.util.List<String> values = new java.util.ArrayList<>();
+        String raw = exchange.getRequestURI().getRawQuery();
+        if (raw == null || raw.isEmpty()) {
+            return values;
+        }
+        for (String pair : raw.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq > 0 && decode(pair.substring(0, eq)).equals(name)) {
+                values.add(decode(pair.substring(eq + 1)));
+            }
+        }
+        return values;
+    }
+
     public static Map<String, String> query(HttpExchange exchange) {
         return form(exchange.getRequestURI().getRawQuery());
     }
