@@ -392,26 +392,28 @@ public final class SearchService {
         Map<String, Integer> facetsCount = new HashMap<>();
         Map<String, KeywordRanker.Signals> filtered = new HashMap<>();
         java.util.Set<String> complete = new java.util.HashSet<>();
+        // Page ranking: the index only picks the candidate pages (those with at least one query
+        // word); each query word is counted with KMP over the candidate's page text, and the whole
+        // phrase with Boyer-Moore.
+        Map<String, FrequencyCount.PageMatch> matches = new HashMap<>();
         for (Map.Entry<String, Integer> entry : all.entrySet()) {
             Program program = current.corpus().programById(entry.getKey());
             if (program == null || (evaluation != null && !fitById.containsKey(entry.getKey()))) {
                 continue;
             }
             facetsCount.merge(program.getUniversityId(), 1, Integer::sum);
-            int matched = 0;
-            for (String term : terms) {
-                if (current.corpus().index().frequency(term, entry.getKey()) > 0) {
-                    matched++;
-                }
-            }
-            // Calculate exact phrase frequency using Boyer-Moore.
+            // Each query word is counted with KMP (FrequencyCount.match); the whole phrase with
+            // Boyer-Moore (rank.BoyerMoore).
+            FrequencyCount.PageMatch words = current.counts().match(terms, null, entry.getKey());
             SearchDocument rankingDocument = current.corpus().document(entry.getKey());
             int phraseHits = 0;
             if (phrase.size() > 1 && rankingDocument != null) {
-                phraseHits = BoyerMoore.countPhrase(
-                        rankingDocument.text(), String.join(" ", phrase));
+                phraseHits = BoyerMoore.countPhrase(rankingDocument.text(), String.join(" ", phrase));
             }
-            if (matched == terms.size() || phraseHits > 0) {
+            FrequencyCount.PageMatch match = new FrequencyCount.PageMatch(words.termCounts(), phraseHits);
+            matches.put(entry.getKey(), match);
+            int matched = match.matchedTerms();
+            if (matched == terms.size() || match.phraseHits() > 0) {
                 complete.add(entry.getKey());
             }
             if (request.universityId().isEmpty() || request.universityId().equals(program.getUniversityId())) {
@@ -422,8 +424,8 @@ public final class SearchService {
                         inName++;
                     }
                 }
-                filtered.put(entry.getKey(), new KeywordRanker.Signals(entry.getValue(), matched, inName,
-                        phraseHits));
+                filtered.put(entry.getKey(), new KeywordRanker.Signals(match.occurrences(), matched, inName,
+                        match.phraseHits()));
             }
         }
         List<Facet> facets = new ArrayList<>();
@@ -468,7 +470,7 @@ public final class SearchService {
             SearchDocument document = current.corpus().document(hit.docId());
             hits.add(new Hit(program, document, current.corpus().universityName(program.getUniversityId()),
                     hit.score(), hit.nameTerms(), hit.phraseHits(), phrase.size() > 1 ? String.join(" ", phrase) : "",
-                    current.counts().counts(terms, hit.docId()),
+                    matches.get(hit.docId()).termCounts(),
                     Snippet.around(document.text(), termSet, 240),
                     current.corpus().profile(hit.docId()), values.get(hit.docId()),
                     current.corpus().facts(hit.docId()).requirements(), fitById.get(hit.docId())));
@@ -567,7 +569,10 @@ public final class SearchService {
                           KeywordRanker ranker) {
         Engine(Corpus corpus) {
             this(corpus, new SpellChecker(corpus.vocabulary()), new WordCompletion(corpus.vocabulary()),
-                    new FrequencyCount(corpus.index()), new KeywordRanker());
+                    new FrequencyCount(corpus.index(), id -> {
+                        SearchDocument document = corpus.document(id);
+                        return document == null ? null : document.text();
+                    }), new KeywordRanker());
         }
     }
 }

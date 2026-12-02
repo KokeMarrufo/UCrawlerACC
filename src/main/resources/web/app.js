@@ -361,6 +361,79 @@
     });
   }
 
+  // ---------------------------------------------------------------- side-by-side compare tray
+  // Picks are kept in sessionStorage, so an alumnus can tick programs on several result pages or
+  // searches and compare them together. Without this script the boxes on one page still submit.
+  function setupCompare(form) {
+    var KEY = "finder.comparePicks";
+    var max = parseInt(form.dataset.max, 10) || 4;
+    var tray = form.querySelector(".traypicks");
+    var text = form.querySelector(".traytext");
+    var button = form.querySelector("button[type=submit]");
+    var boxes = Array.prototype.slice.call(document.querySelectorAll("input[form=compareform][name=id]"));
+    var picks;
+    try { picks = JSON.parse(sessionStorage.getItem(KEY) || "[]"); } catch (e) { picks = []; }
+    if (!Array.isArray(picks)) picks = [];
+
+    function save() {
+      try { sessionStorage.setItem(KEY, JSON.stringify(picks)); } catch (e) { /* private mode */ }
+    }
+    function has(id) { return picks.some(function (p) { return p.id === id; }); }
+    function render() {
+      tray.textContent = "";
+      form.querySelectorAll("input[data-carried]").forEach(function (el) { el.remove(); });
+      picks.forEach(function (p) {
+        var chip = document.createElement("span");
+        chip.className = "chip soft";
+        chip.textContent = p.name.length > 50 ? p.name.slice(0, 48) + "…" : p.name;
+        chip.title = p.name;
+        var remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "×";
+        remove.setAttribute("aria-label", "Remove " + p.name + " from the comparison");
+        remove.addEventListener("click", function () {
+          picks = picks.filter(function (q) { return q.id !== p.id; });
+          save(); sync(); render();
+        });
+        chip.appendChild(remove);
+        tray.appendChild(chip);
+        // A pick from another page has no box here: carry it in a hidden field.
+        if (!boxes.some(function (b) { return b.value === p.id; })) {
+          var hidden = document.createElement("input");
+          hidden.type = "hidden"; hidden.name = "id"; hidden.value = p.id;
+          hidden.setAttribute("data-carried", "");
+          form.appendChild(hidden);
+        }
+      });
+      var n = picks.length;
+      text.textContent = n === 0 ? "Tick Compare on 2 to " + max + " programs to see them side by side."
+        : n === 1 ? "Pick at least one more program." : n + " programs picked.";
+      text.classList.remove("traynote");
+      button.disabled = n < 2;
+      form.classList.toggle("active", n > 0);
+    }
+    function sync() {
+      boxes.forEach(function (b) { b.checked = has(b.value); });
+    }
+    boxes.forEach(function (box) {
+      box.addEventListener("change", function () {
+        if (box.checked && !has(box.value)) {
+          if (picks.length >= max) {
+            box.checked = false;
+            text.textContent = "You can compare at most " + max + " programs. Remove one first.";
+            text.classList.add("traynote");
+            return;
+          }
+          picks.push({ id: box.value, name: box.dataset.name || box.value });
+        } else if (!box.checked) {
+          picks = picks.filter(function (p) { return p.id !== box.value; });
+        }
+        save(); render();
+      });
+    });
+    sync(); render();
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("[data-ranking-action]").forEach(setupRankingActions);
     document.querySelectorAll("input[data-complete]").forEach(setupComplete);
@@ -369,6 +442,7 @@
     document.querySelectorAll("textarea[data-counter]").forEach(setupCounter);
     document.querySelectorAll("textarea[data-spell]").forEach(setupSpell);
     document.querySelectorAll("[data-crawl-status]").forEach(setupCrawl);
+    document.querySelectorAll("form#compareform").forEach(setupCompare);
     document.querySelectorAll("form[data-confirm]").forEach(function (form) {
       form.addEventListener("submit", function (e) {
         if (!window.confirm(form.dataset.confirm)) e.preventDefault();

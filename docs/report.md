@@ -53,7 +53,7 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 | Topic hints (apply form) | `finder.match.TopicHints`, `SimilarPrograms.topics`; `/api/spell` in `ApiRoutes`; `app.js` | `[[OWNER]]` |
 | Portal | `finder.portal.PortalServer` (routing), route handlers `AccountRoutes`, `AlumniRoutes`, `AdvisorRoutes`, `ApiRoutes`, page views `LandingPage`, `SearchPage`, `ProgramPage`, `ApplicationsPage`, `AdminPage` with shared `Views`; `SearchService`, `Web`, `AuthStore`, `SessionManager`, `LoginThrottle`, `ApplicationStore`, `CrawlService`; `src/main/resources/web/app.js`, `app.css` | `[[OWNER]]` |
 | Configuration, timing | `finder.AppConfig`, `finder.analysis.IndexBenchmark` | `[[OWNER]]` |
-| Tests | `src/test/java/finder/**` (255 tests) | Existing 247 tests: `[[OWNER(S)]]`; Peng Guo added 8 tests in `TorontoIntegrationTest` and `FrequencyIntegrationTest` |
+| Tests | `src/test/java/finder/**` (309 tests) | Existing 247 tests: `[[OWNER(S)]]`; Peng Guo added 8 tests in `TorontoIntegrationTest` and `FrequencyIntegrationTest`; Meng Wang added 21 in `BoyerMooreTest` and `McGillSourceTest`; Simran added 33 in `KmpTest`, `EmailExtractorTest`, `ProgramComparisonTest` and `PortalFlowTest` |
 
 ## 3. Additional features (beyond the required list)
 
@@ -134,7 +134,7 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 
 ## 6. Testing
 
-`mvn test` runs 255 JUnit 5 tests using saved fixtures and local HTTP servers, without accessing external websites:
+`mvn test` runs 309 JUnit 5 tests using saved fixtures and local HTTP servers, without accessing external websites:
 
 | Test class | Covers |
 |---|---|

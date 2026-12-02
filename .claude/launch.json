@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "portal",
+      "runtimeExecutable": "mvn",
+      "runtimeArgs": ["-q", "compile", "exec:java"],
+      "port": 8747
+    }
+  ]
+}
