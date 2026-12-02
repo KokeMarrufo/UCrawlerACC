@@ -48,9 +48,17 @@ public final class Corpus {
     private final Map<String, PatternFinder.Facts> facts = new ConcurrentHashMap<>();
     private final Map<String, ProgramProfile> profiles = new ConcurrentHashMap<>();
     private volatile finder.match.SimilarPrograms similar;
+    /** Where the page snapshots are, to read emails that are only in mailto links; null in memory. */
+    private final Path pagesDir;
 
     private Corpus(List<UniversitySource> universities, List<Program> programs, List<SearchDocument> documents,
                    List<String> warnings) {
+        this(universities, programs, documents, warnings, null);
+    }
+
+    private Corpus(List<UniversitySource> universities, List<Program> programs, List<SearchDocument> documents,
+                   List<String> warnings, Path pagesDir) {
+        this.pagesDir = pagesDir;
         this.universities = List.copyOf(universities);
         this.programs = List.copyOf(programs);
         this.documents = List.copyOf(documents);
@@ -113,7 +121,7 @@ public final class Corpus {
                 documents.add(documentFor(pagesDir, source.id(), program, warnings));
             }
         }
-        return new Corpus(sources, programs, documents, warnings);
+        return new Corpus(sources, programs, documents, warnings, pagesDir);
     }
 
     /** A corpus over programs and documents built in memory (tests, or a custom catalog). */
@@ -271,7 +279,27 @@ public final class Corpus {
         if (document == null) {
             return PatternFinder.extractFacts("");
         }
-        return facts.computeIfAbsent(docId, id -> PatternFinder.extractFacts(document.text()));
+        return facts.computeIfAbsent(docId, id ->
+                PatternFinder.extractFacts(document.text()).withEmails(mailtoEmails(document)));
+    }
+
+    /**
+     * Emails that are only in the saved page's mailto links ("Email us"): the visible text never
+     * contains them, so they are read from the snapshot HTML.
+     */
+    private List<String> mailtoEmails(SearchDocument document) {
+        if (pagesDir == null || document.snapshot() == null || document.snapshot().isBlank()) {
+            return List.of();
+        }
+        try {
+            Path file = pagesDir.resolve(document.snapshot()).normalize();
+            if (!file.startsWith(pagesDir.normalize()) || !Files.isRegularFile(file)) {
+                return List.of();
+            }
+            return finder.regex.EmailExtractor.fromMailtoLinks(Files.readString(file));
+        } catch (IOException | RuntimeException ex) {
+            return List.of();
+        }
     }
 
     /**

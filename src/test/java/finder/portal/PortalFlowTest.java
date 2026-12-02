@@ -346,7 +346,8 @@ class PortalFlowTest {
         pages.add(new Browser(server).get("/").body());
         pages.add(new Browser(server).get("/?tab=signup").body());
         for (String path : List.of("/app", "/app?q=enginering", "/app?q=zzzqqq", "/program?id=" + programId + "&q=data",
-                "/app?sort=fit&maxTuition=20000&openOnly=on", "/app?q=data&sort=fit&level=master", "/applications")) {
+                "/app?sort=fit&maxTuition=20000&openOnly=on", "/app?q=data&sort=fit&level=master", "/applications",
+                "/compare?id=MG065B4ACD2D&id=UWDC8D2C9246")) {
             pages.add(alumni.get(path).body());
         }
         DemoApplications.seed(server.applications(), server.search().corpus(), java.time.LocalDate.now());
@@ -363,6 +364,41 @@ class PortalFlowTest {
         HttpResponse<String> oldTool = advisor.get("/admin?pattern=IELTS&bench=thesis");
         assertEquals(200, oldTool.statusCode());
         assertFalse(oldTool.body().contains("IELTS"), "the removed advisor tools stay removed");
+    }
+
+    @Test
+    void alumniCompareProgramsSideBySide() throws Exception {
+        PortalServer server = portal();
+        Browser alumni = new Browser(server);
+        assertEquals(303, alumni.get("/compare?id=MG065B4ACD2D&id=UWDC8D2C9246").statusCode(), "signed-out users go to sign in");
+        alumni.signIn("alumni", "Alumni#2026");
+
+        // Every result card can be picked for the comparison.
+        String results = alumni.get("/app?q=civil+engineering").body();
+        assertTrue(results.contains("action=\"/compare\""), "results page has the compare tray");
+        assertTrue(results.contains("name=\"id\" form=\"compareform\" value=\""), "cards have a Compare box");
+
+        HttpResponse<String> page = alumni.get("/compare?id=MG065B4ACD2D&id=UWDC8D2C9246&id=MGD54130A4CE&q=civil+engineering");
+        assertEquals(200, page.statusCode());
+        String html = page.body();
+        for (String expected : List.of("Compare programs", "Civil Engineering (PhD, MASc",
+                "Civil Engineering (M.Sc., Thesis)", "Degree type", "Department / faculty", "Description", "Keywords",
+                "What they have in common", "Where they differ", "% alike", "Back to results for")) {
+            assertTrue(html.contains(expected), "compare page shows " + expected);
+        }
+        assertTrue(html.contains("class=\"same\"") || html.contains("class=\"diff\""));
+        // Removing one of three keeps the other two; the residency switch keeps the picks.
+        assertTrue(html.contains("/compare?id=UWDC8D2C9246&amp;id=MGD54130A4CE&amp;q=civil+engineering"), "remove link");
+        assertTrue(html.contains("residency=international"), "residency switch");
+
+        // The program page links each similar program to a two-way comparison.
+        assertTrue(alumni.get("/program?id=MG065B4ACD2D").body().contains("/compare?id=MG065B4ACD2D&amp;id="));
+
+        assertEquals(400, alumni.get("/compare?id=MG065B4ACD2D").statusCode());
+        assertTrue(alumni.get("/compare?id=MG065B4ACD2D").body().contains("Pick at least two programs to compare."));
+        assertEquals(400, alumni.get("/compare?id=MG065B4ACD2D&id=%3Cscript%3E").statusCode());
+        assertFalse(alumni.get("/compare?id=MG065B4ACD2D&id=%3Cscript%3E").body().contains("<script>"), "ids are escaped");
+        assertEquals(200, alumni.get("/compare?id=MG065B4ACD2D,UWDC8D2C9246").statusCode(), "comma-separated ids work too");
     }
 
     @Test
