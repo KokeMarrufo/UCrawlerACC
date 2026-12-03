@@ -58,6 +58,9 @@ final class ProgramPage {
                 + (deadline.open() ? " · " + ChronoUnit.DAYS.between(m.today(), deadline.date()) + " days left" : " · passed")
                 + " (" + deadline.source() + ")");
         fact(out, "Minimum time", orDash(p.getDetail(Columns.MIN_TIME)));
+        fact(out, "Maximum time", orDash(p.getDetail(Columns.MAX_TIME)));
+        fact(out, "Minimum admission average", orDash(p.getDetail(Columns.ADMISSION_AVERAGE)));
+        fact(out, "English requirement", orDash(p.getDetail(Columns.ENGLISH_REQUIREMENT)));
         if (profile.offerRate() != null) {
             fact(out, "Offer rate", String.format(Locale.US, "%.0f%% (%s offers / %s applications)", profile.offerRate() * 100,
                     p.getDetail(Columns.OFFERS), p.getDetail(Columns.APPLICATIONS)));
@@ -341,8 +344,8 @@ final class ProgramPage {
     }
 
     /**
-     * The yearly tuition when the catalog has one; otherwise the rate per credit (course-based
-     * programs), labelled as such. Only the yearly figure is used by the budget filter.
+     * The yearly tuition is used if the catalog provides it; otherwise, the rate per credit is used for course-based programs
+     * and is labeled as such. Only the yearly figure is used by the budget filter.
      */
     static String tuition(Double yearly, Program p, boolean international) {
         if (yearly != null) {

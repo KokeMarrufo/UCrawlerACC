@@ -53,7 +53,7 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 | Topic hints (apply form) | `finder.match.TopicHints`, `SimilarPrograms.topics`; `/api/spell` in `ApiRoutes`; `app.js` | `[[OWNER]]` |
 | Portal | `finder.portal.PortalServer` (routing), route handlers `AccountRoutes`, `AlumniRoutes`, `AdvisorRoutes`, `ApiRoutes`, page views `LandingPage`, `SearchPage`, `ProgramPage`, `ApplicationsPage`, `AdminPage` with shared `Views`; `SearchService`, `Web`, `AuthStore`, `SessionManager`, `LoginThrottle`, `ApplicationStore`, `CrawlService`; `src/main/resources/web/app.js`, `app.css` | `[[OWNER]]` |
 | Configuration, timing | `finder.AppConfig`, `finder.analysis.IndexBenchmark` | `[[OWNER]]` |
-| Tests | `src/test/java/finder/**` (245 tests) | `[[OWNER(S)]]` |
+| Tests | `src/test/java/finder/**` (247 tests) | `[[OWNER(S)]]` |
 
 ## 3. Additional features (beyond the required list)
 
@@ -77,7 +77,7 @@ n = programs/pages (408), V = vocabulary words (10,363), m = word length, k = re
 |---|---|---|---|---|
 | Web crawler | Breadth-first search with an `ArrayDeque` frontier and a `HashSet` of visited URLs; host and path-prefix scope; robots.txt (RFC 9309) per host; politeness delay; page limit | O(P + E) for P pages and E links seen; O(P) visited set | BFS reaches the program pages linked from a listing in the fewest hops; the visited set makes each URL O(1) to check and prevents loops | `WebCrawler`, `RobotsTxt`, `RobotsCache`, `CrawlPipeline` |
 | UBC listing | Selenium (real Chrome) with explicit waits: keyword, faculty × degree-level filters, pagination; driver from a configured path or Selenium Manager | One page load per filter combination and result page, plus one per program (~90) | The UBC table is filled in by JavaScript and filtered by dropdowns | `UbcSeleniumCrawler`, `PageInteractions`, `DetailScraper`, `DriverConfig` |
-| Alberta crawler | Selenium on the Coveo search page: tick each *Program Type* facet value, page with the pager's Next button, clear the facet; wait until the result summary and first link change (Coveo redraws cards in place); a `HashSet` of URLs keeps programs listed under two types once. Detail pages are plain HTML, fetched by the shared crawler | Three facets × ⌈results/24⌉ page loads + one HTTP fetch per program (298 in 5½ min) | The listing is drawn by JavaScript; the detail pages are not, so HTTP is enough for them | `AlbertaSeleniumCrawler`, `AlbertaDetailScraper` |
+| Alberta crawler | Selenium on the Coveo search page: tick each *Program Type* facet value, page with the pager's Next button, clear the facet; wait until the result summary and first link change (Coveo redraws cards in place); a `HashMap` from URL to program keeps a program listed under two types once and merges its types ("Course Based or Thesis Based"), so it gets both tuition rates. Detail pages are plain HTML, fetched by the shared crawler | Three facets × ⌈results/24⌉ page loads + one HTTP fetch per program (298 in 5½ min) | The listing is drawn by JavaScript; the detail pages are not, so HTTP is enough for them | `AlbertaSeleniumCrawler`, `AlbertaDetailScraper` |
 | Alberta tuition | The Instructional Fees tables, newest admission cohort chosen by the year in its heading, rate by program type. Values normalized to `$1,234.56` | Two page fetches | Only UBC's program pages carry tuition; the budget filter needs it | `AlbertaFeeSchedule`, `ScrapeText.money` |
 | Fetching | Retries with exponential backoff (network errors, 429, 5xx), connect and request timeouts, manual redirect following (at most 5), HTML-only, 4 MB cap | At most 3 attempts per page; O(4 MB) memory per page | Network faults are normal during a crawl; one bad page must not stop it or corrupt the cache | `HttpPageFetcher` |
 | Persistence | Atomic write (temporary file, then move); a CSV is never replaced by an empty one | O(file size) | A crash mid-write never leaves a half-written catalog | `AtomicFiles`, `CsvWriter` |
@@ -134,7 +134,7 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 
 ## 6. Testing
 
-`mvn test` runs 245 JUnit 5 tests in about 15 seconds, with no network access:
+`mvn test` runs 247 JUnit 5 tests in about 15 seconds, with no network access:
 
 | Test class | Covers |
 |---|---|
@@ -146,7 +146,7 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 | `regex.RegexTest` | 60 cases of valid and invalid inputs for every field, date parsing, fact extraction, deadline snippets |
 | `crawl.CrawlerTest` | BFS scope and limits against a fake site, retries/404s/redirect loops against a local HTTP server, CSV quoting, atomic writes, the pipeline keeping old snapshots on failure |
 | `sources.SourcesTest` | The five adapters and their id prefixes, which links count as program pages, JavaScript listings reported rather than crawled, title/description extraction and stable ids, splitting the combined export per university |
-| `sources.ScrapersTest` | The Alberta detail scraper on a page built like the real one (information box and number words), Alberta without a browser refreshing known pages, the text helpers it uses; merge through a redirected snapshot URL without duplicates or overwrites; catalogs written before its new columns still load |
+| `sources.ScrapersTest` | The Alberta detail scraper on a page built like the real one (information box and number words), a program listed under two types keeping both (and both tuition rates), a plain refresh filling empty admission fields without overwriting, Alberta without a browser refreshing known pages, the text helpers it uses; merge through a redirected snapshot URL without duplicates or overwrites; catalogs written before its new columns still load |
 | `sources.FeesTest` | Tuition: Alberta newest cohort and rate by program type, never overwriting, filled on a plain refresh too; the money helper produces values the data check accepts |
 | `universities.CorpusTest` | The bundled 408 programs and ≥ 400 pages load with no warnings; index and full scan agree |
 | `match.ProgramFitTest` | The score formula, interest coverage, budget/deadline/delivery/format filters, unknown tuition flagged, misspelled interests corrected, international tuition, per-university summary, form errors |
@@ -156,7 +156,7 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 | `portal.PortalStoresTest` | Hashed accounts and duplicates, retired default passwords, malformed lines, session idle and absolute expiry, throttle, one application per program (also under concurrent submissions), allowed decision steps, legacy file migration |
 | `portal.SearchServiceTest` | Ranking, auto-correct, alternatives, phrase-aware completion, bounded value sort, *Fits my budget* filters, exclusions, fit order and browsing without words, closed programs, facts on cards |
 | `portal.PortalFlowTest` | The full alumni and advisor journey over HTTP; no feature-named pages; CSRF (forms, `/api/validate`, `/api/spell`); throttle; 404/405/401/413; 500 with a reference id (logged, not printed); duplicate and stale-tab applications; overlap badges and highlights on the advisor desk and idempotent demo seeding; topic hints on the apply form and in `/api/spell`; closed programs refused; unknown university filter; session expiry; background crawl |
-| `portal.ViewsTest` | Times shown in Toronto time, tab titles at most 60 characters |
+| `portal.ViewsTest` | Times shown in Toronto time, tab titles at most 60 characters, per-credit tuition on the program page |
 | `crawl.RobotsTest` | robots.txt groups, longest-match Allow/Disallow, wildcards, crawl delay, unreachable robots.txt |
 | `OwnDataStructuresTest` | Feature code uses the project's own sorting and ranking (no `Collections.sort`, `List.sort`, `Arrays.sort`, `sorted()`, `PriorityQueue`, `TreeMap`, `TreeSet`) |
 
