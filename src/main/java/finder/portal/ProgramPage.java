@@ -51,13 +51,16 @@ final class ProgramPage {
         fact(out, "Format", profile.format().label());
         fact(out, "Delivery", profile.delivery() == ProgramProfile.Delivery.UNKNOWN ? "Not published"
                 : orDash(p.getDetail(Columns.MODE_OF_DELIVERY)));
-        fact(out, "Tuition (domestic)", profile.tuitionDomestic() == null ? "Not published" : ProgramFit.money(profile.tuitionDomestic()) + " per year");
-        fact(out, "Tuition (international)", profile.tuitionInternational() == null ? "Not published" : ProgramFit.money(profile.tuitionInternational()) + " per year");
+        fact(out, "Tuition (domestic)", tuition(profile.tuitionDomestic(), p, false));
+        fact(out, "Tuition (international)", tuition(profile.tuitionInternational(), p, true));
         ProgramProfile.Deadline deadline = profile.deadline(false, m.today());
         fact(out, "Application deadline", deadline == null ? "Not published" : DAY.format(deadline.date())
                 + (deadline.open() ? " · " + ChronoUnit.DAYS.between(m.today(), deadline.date()) + " days left" : " · passed")
                 + " (" + deadline.source() + ")");
         fact(out, "Minimum time", orDash(p.getDetail(Columns.MIN_TIME)));
+        fact(out, "Maximum time", orDash(p.getDetail(Columns.MAX_TIME)));
+        fact(out, "Minimum admission average", orDash(p.getDetail(Columns.ADMISSION_AVERAGE)));
+        fact(out, "English requirement", orDash(p.getDetail(Columns.ENGLISH_REQUIREMENT)));
         if (profile.offerRate() != null) {
             fact(out, "Offer rate", String.format(Locale.US, "%.0f%% (%s offers / %s applications)", profile.offerRate() * 100,
                     p.getDetail(Columns.OFFERS), p.getDetail(Columns.APPLICATIONS)));
@@ -338,5 +341,17 @@ final class ProgramPage {
             }
         }
         out.append("</div>");
+    }
+
+    /**
+     * The yearly tuition is used if the catalog provides it; otherwise, the rate per credit is used for course-based programs
+     * and is labeled as such. Only the yearly figure is used by the budget filter.
+     */
+    static String tuition(Double yearly, Program p, boolean international) {
+        if (yearly != null) {
+            return ProgramFit.money(yearly) + " per year";
+        }
+        String credit = p.getDetail(international ? Columns.TUITION_CREDIT_INTERNATIONAL : Columns.TUITION_CREDIT_DOMESTIC);
+        return credit.isBlank() ? "Not published" : credit + " per credit";
     }
 }

@@ -206,6 +206,9 @@ class PortalFlowTest {
         assertEquals(200, program.statusCode());
         assertTrue(program.body().contains("Your search “computer science” on this page"));
         assertTrue(program.body().contains("From the official page"));
+        for (String row : List.of("Maximum time", "Minimum admission average", "English requirement")) {
+            assertTrue(program.body().contains("<dt>" + row + "</dt>"), row + " is a Key facts row");
+        }
         assertTrue(program.body().contains("id=\"similar\""), "same program at other universities, on the same page");
         assertFalse(program.body().contains("Find similar programs"), "the old name-words link is gone");
 

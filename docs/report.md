@@ -33,10 +33,10 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 |---|---|---|
 | UBC crawler | `finder.sources.ubc.UbcSource`, `UbcSeleniumCrawler`, `PageInteractions`, `DetailScraper`; `finder.crawl.DriverConfig` | Jorge Marrufo (per the brief) |
 | U of T crawler | `finder.sources.toronto.TorontoSource` | `[[OWNER]]` (catalog data added by `GIFP`) |
-| Alberta crawler | `finder.sources.alberta.AlbertaSource` | `[[OWNER]]` |
+| Alberta crawler | `finder.sources.alberta.AlbertaSource`, `AlbertaSeleniumCrawler`, `AlbertaDetailScraper`, `AlbertaFeeSchedule` | `[[OWNER]]` |
 | Windsor crawler | `finder.sources.windsor.WindsorSource` | `[[OWNER]]` |
 | McGill crawler | `finder.sources.mcgill.McGillSource` | `[[OWNER]]` |
-| Shared crawl engine | `finder.crawl.WebCrawler`, `HttpPageFetcher`, `PageFetcher`, `PageStore`, `CsvWriter`, `CatalogLoader`, `CsvRows`, `AtomicFiles`, `Columns`, `Program`, `CrawlReport`; `finder.sources.CrawlPipeline`, `CrawlContext`, `CrawlStatusStore`, `SourceRegistry`, `UniversitySource`, `CombinedCsvImporter`, `CrawlMain` | `[[OWNER]]` |
+| Shared crawl engine | `finder.crawl.WebCrawler`, `HttpPageFetcher`, `PageFetcher`, `PageStore`, `CsvWriter`, `CatalogLoader`, `CsvRows`, `AtomicFiles`, `Columns`, `Program`, `CrawlReport`; `finder.sources.CrawlPipeline`, `CrawlContext`, `ScrapeText`, `CrawlStatusStore`, `SourceRegistry`, `UniversitySource`, `CombinedCsvImporter`, `CrawlMain` | `[[OWNER]]` |
 | HTML parser | `finder.text.HtmlParser`, `Tokens`, `Snippet`, `MissingPageException` | `[[OWNER]]` |
 | Spell checking | `finder.text.SpellChecker`, `EditDistance`, `AvlTree`, `Vocabulary` | Jorge Marrufo (per the brief: trie + edit distance) / `[[OWNER]]` |
 | Word completion | `finder.text.Trie`, `WordCompletion` | Jorge Marrufo (per the brief) / `[[OWNER]]` |
@@ -53,7 +53,7 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 | Topic hints (apply form) | `finder.match.TopicHints`, `SimilarPrograms.topics`; `/api/spell` in `ApiRoutes`; `app.js` | `[[OWNER]]` |
 | Portal | `finder.portal.PortalServer` (routing), route handlers `AccountRoutes`, `AlumniRoutes`, `AdvisorRoutes`, `ApiRoutes`, page views `LandingPage`, `SearchPage`, `ProgramPage`, `ApplicationsPage`, `AdminPage` with shared `Views`; `SearchService`, `Web`, `AuthStore`, `SessionManager`, `LoginThrottle`, `ApplicationStore`, `CrawlService`; `src/main/resources/web/app.js`, `app.css` | `[[OWNER]]` |
 | Configuration, timing | `finder.AppConfig`, `finder.analysis.IndexBenchmark` | `[[OWNER]]` |
-| Tests | `src/test/java/finder/**` (235 tests) | `[[OWNER(S)]]` |
+| Tests | `src/test/java/finder/**` (247 tests) | `[[OWNER(S)]]` |
 
 ## 3. Additional features (beyond the required list)
 
@@ -77,6 +77,8 @@ n = programs/pages (408), V = vocabulary words (10,363), m = word length, k = re
 |---|---|---|---|---|
 | Web crawler | Breadth-first search with an `ArrayDeque` frontier and a `HashSet` of visited URLs; host and path-prefix scope; robots.txt (RFC 9309) per host; politeness delay; page limit | O(P + E) for P pages and E links seen; O(P) visited set | BFS reaches the program pages linked from a listing in the fewest hops; the visited set makes each URL O(1) to check and prevents loops | `WebCrawler`, `RobotsTxt`, `RobotsCache`, `CrawlPipeline` |
 | UBC listing | Selenium (real Chrome) with explicit waits: keyword, faculty × degree-level filters, pagination; driver from a configured path or Selenium Manager | One page load per filter combination and result page, plus one per program (~90) | The UBC table is filled in by JavaScript and filtered by dropdowns | `UbcSeleniumCrawler`, `PageInteractions`, `DetailScraper`, `DriverConfig` |
+| Alberta crawler | Selenium on the Coveo search page: tick each *Program Type* facet value, page with the pager's Next button, clear the facet; wait until the result summary and first link change (Coveo redraws cards in place); a `HashMap` from URL to program keeps a program listed under two types once and merges its types ("Course Based or Thesis Based"), so it gets both tuition rates. Detail pages are plain HTML, fetched by the shared crawler | Three facets × ⌈results/24⌉ page loads + one HTTP fetch per program (298 in 5½ min) | The listing is drawn by JavaScript; the detail pages are not, so HTTP is enough for them | `AlbertaSeleniumCrawler`, `AlbertaDetailScraper` |
+| Alberta tuition | The Instructional Fees tables, newest admission cohort chosen by the year in its heading, rate by program type. Values normalized to `$1,234.56` | Two page fetches | Only UBC's program pages carry tuition; the budget filter needs it | `AlbertaFeeSchedule`, `ScrapeText.money` |
 | Fetching | Retries with exponential backoff (network errors, 429, 5xx), connect and request timeouts, manual redirect following (at most 5), HTML-only, 4 MB cap | At most 3 attempts per page; O(4 MB) memory per page | Network faults are normal during a crawl; one bad page must not stop it or corrupt the cache | `HttpPageFetcher` |
 | Persistence | Atomic write (temporary file, then move); a CSV is never replaced by an empty one | O(file size) | A crash mid-write never leaves a half-written catalog | `AtomicFiles`, `CsvWriter` |
 | HTML parser | Regular-expression stages that respect quoted attributes; drop `script`, `style`, `nav`, `footer`, comments, back-links, breadcrumbs, title-prefixed headings, repeated blocks and enrolment-statistics sections; start at `<main>` or the skip-link target; decode entities | O(L) per stage, a fixed number of stages; O(L) space | No third-party parser is allowed; content words, not menus, should drive counts and ranking | `HtmlParser`, `PageStore` |
@@ -100,7 +102,7 @@ n = programs/pages (408), V = vocabulary words (10,363), m = word length, k = re
 - **Toronto.** The School of Graduate Studies calendar has one page per graduate unit and lists every degree and field, so the crawl finds 157 programs.
 - **McGill.** The program list at `mcgill.ca/gradapplicants/programs` is built by JavaScript, so `--discover` cannot read it. The 25 programs came from the group's combined export. Their pages are refreshed, but no new ones are found.
 - **Windsor.** The 45 programs are those reachable from its graduate-programs listing in the member's crawl.
-- **Alberta.** Its listing is also built by JavaScript, but the export already had its 120 programs.
+- **Alberta.** Its listing is a JavaScript search page, which `AlbertaSeleniumCrawler` reads in Chrome: 298 programs on 1 December 2026. The bundled 120 came from the group's export.
 
 What the gap affects:
 - **Per-university result counts.** The chips in search and the "Compare universities" table reflect coverage. "engineering" matches UBC 53, Toronto 32, Alberta 30, Windsor 11 and McGill 10. Part of the gap between Toronto and McGill is that Toronto has more than six times as many programs in the data.
@@ -132,7 +134,7 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 
 ## 6. Testing
 
-`mvn test` runs 235 JUnit 5 tests in about 15 seconds, with no network access:
+`mvn test` runs 247 JUnit 5 tests in about 15 seconds, with no network access:
 
 | Test class | Covers |
 |---|---|
@@ -144,6 +146,8 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 | `regex.RegexTest` | 60 cases of valid and invalid inputs for every field, date parsing, fact extraction, deadline snippets |
 | `crawl.CrawlerTest` | BFS scope and limits against a fake site, retries/404s/redirect loops against a local HTTP server, CSV quoting, atomic writes, the pipeline keeping old snapshots on failure |
 | `sources.SourcesTest` | The five adapters and their id prefixes, which links count as program pages, JavaScript listings reported rather than crawled, title/description extraction and stable ids, splitting the combined export per university |
+| `sources.ScrapersTest` | The Alberta detail scraper on a page built like the real one (information box and number words), a program listed under two types keeping both (and both tuition rates), a plain refresh filling empty admission fields without overwriting, Alberta without a browser refreshing known pages, the text helpers it uses; merge through a redirected snapshot URL without duplicates or overwrites; catalogs written before its new columns still load |
+| `sources.FeesTest` | Tuition: Alberta newest cohort and rate by program type, never overwriting, filled on a plain refresh too; the money helper produces values the data check accepts |
 | `universities.CorpusTest` | The bundled 408 programs and ≥ 400 pages load with no warnings; index and full scan agree |
 | `match.ProgramFitTest` | The score formula, interest coverage, budget/deadline/delivery/format filters, unknown tuition flagged, misspelled interests corrected, international tuition, per-university summary, form errors |
 | `match.SimilarProgramsTest` | Cosine ranking on a synthetic three-university corpus, template words and degree abbreviations ignored, limits and cache; on the bundled data, UBC Civil matches civil programs, Toronto CS has ≥ 3 CS matches, Windsor MAC's top match is Toronto MScAC, no paperwork word as a shared topic; topics are subject words |
@@ -152,7 +156,7 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 | `portal.PortalStoresTest` | Hashed accounts and duplicates, retired default passwords, malformed lines, session idle and absolute expiry, throttle, one application per program (also under concurrent submissions), allowed decision steps, legacy file migration |
 | `portal.SearchServiceTest` | Ranking, auto-correct, alternatives, phrase-aware completion, bounded value sort, *Fits my budget* filters, exclusions, fit order and browsing without words, closed programs, facts on cards |
 | `portal.PortalFlowTest` | The full alumni and advisor journey over HTTP; no feature-named pages; CSRF (forms, `/api/validate`, `/api/spell`); throttle; 404/405/401/413; 500 with a reference id (logged, not printed); duplicate and stale-tab applications; overlap badges and highlights on the advisor desk and idempotent demo seeding; topic hints on the apply form and in `/api/spell`; closed programs refused; unknown university filter; session expiry; background crawl |
-| `portal.ViewsTest` | Times shown in Toronto time, tab titles at most 60 characters |
+| `portal.ViewsTest` | Times shown in Toronto time, tab titles at most 60 characters, per-credit tuition on the program page |
 | `crawl.RobotsTest` | robots.txt groups, longest-match Allow/Disallow, wildcards, crawl delay, unreachable robots.txt |
 | `OwnDataStructuresTest` | Feature code uses the project's own sorting and ranking (no `Collections.sort`, `List.sort`, `Arrays.sort`, `sorted()`, `PriorityQueue`, `TreeMap`, `TreeSet`) |
 
@@ -169,6 +173,6 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 - T. H. Cormen, C. E. Leiserson, R. L. Rivest, C. Stein. *Introduction to Algorithms*, 4th ed. MIT Press, 2022 (heaps, merge sort, BFS, dynamic programming).
 - V. I. Levenshtein. "Binary codes capable of correcting deletions, insertions, and reversals." *Soviet Physics Doklady* 10(8), 1966.
 - Oracle. Java SE 21 API: `java.net.http.HttpClient`, `com.sun.net.httpserver`, `java.util.regex`, `javax.crypto` (PBKDF2).
-- Selenium WebDriver documentation (UBC listing only).
+- Selenium WebDriver documentation (UBC and Alberta listings).
 - OWASP Cheat Sheet Series: Session Management, CSRF Prevention, Password Storage.
 - Program pages: University of British Columbia (grad.ubc.ca), University of Toronto School of Graduate Studies (sgs.utoronto.ca), University of Alberta (ualberta.ca/graduate-programs), University of Windsor (uwindsor.ca), McGill University (mcgill.ca).
