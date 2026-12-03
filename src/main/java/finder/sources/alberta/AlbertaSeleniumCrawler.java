@@ -20,9 +20,9 @@ import org.openqa.selenium.support.ui.WebDriverWait;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -37,7 +37,8 @@ import java.util.function.Consumer;
  *   <li>read each result card: credential, program type, subject and link, delivery mode labels,
  *       excerpt and faculty.</li>
  * </ol>
- * A program offered both thesis- and course-based appears under both facets and is kept once.
+ * A program offered both thesis- and course-based appears under both facets; it is kept once and
+ * its program types are merged ("Course Based or Thesis Based"), so it gets both tuition rates.
  * The detail pages themselves are plain HTML, so {@link AlbertaSource} fetches those over HTTP.
  *
  * <p>The browser identifies itself with the project's crawler user agent, the same one the HTTP
@@ -70,8 +71,8 @@ public final class AlbertaSeleniumCrawler {
         } else {
             System.setProperty("webdriver.chrome.driver", driverPath);
         }
-        List<Program> programs = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
+        List<Program> result = new ArrayList<>();
+        Map<String, Program> seen = new HashMap<>();
         WebDriver driver = null;
         try {
             ChromeOptions options = new ChromeOptions();
@@ -84,18 +85,18 @@ public final class AlbertaSeleniumCrawler {
             WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(20));
 
             if (!openListing(driver, wait, report)) {
-                return programs;
+                return result;
             }
             int facetsRead = 0;
             for (String type : PROGRAM_TYPES) {
-                if (programs.size() >= max || isCancelled(cancelled)) {
+                if (result.size() >= max || isCancelled(cancelled)) {
                     break;
                 }
                 try {
                     selectFacetValue(driver, wait, type);
-                    int before = programs.size();
-                    readAllPages(driver, wait, programs, seen, max);
-                    log.accept("Alberta / " + type + ": " + (programs.size() - before) + " new programs");
+                    int before = result.size();
+                    readAllPages(driver, wait, result, seen, max, cancelled);
+                    log.accept("Alberta / " + type + ": " + (result.size() - before) + " new programs");
                     facetsRead++;
                     clearFacet(driver, wait);
                 } catch (NoSuchSessionException e) {
@@ -103,20 +104,20 @@ public final class AlbertaSeleniumCrawler {
                 } catch (WebDriverException e) {
                     report.failure(LISTING_URL, "Program Type = " + type + " failed: " + firstLine(e));
                     if (!openListing(driver, wait, report)) {
-                        return programs;
+                        return result;
                     }
                 }
             }
-            if (facetsRead == 0 && programs.isEmpty() && !isCancelled(cancelled)) {
+            if (facetsRead == 0 && result.isEmpty() && !isCancelled(cancelled)) {
                 report.note("Alberta: no Program Type filter could be applied, so the unfiltered results were read.");
-                readAllPages(driver, wait, programs, seen, max);
+                readAllPages(driver, wait, result, seen, max, cancelled);
             }
-            if (programs.size() >= max) {
+            if (result.size() >= max) {
                 report.note("Alberta listing stopped at the limit of " + max + " program(s).");
             }
-            log.accept("Alberta: " + programs.size() + " programs read from the listing");
+            log.accept("Alberta: " + result.size() + " programs read from the listing");
         } catch (NoSuchSessionException e) {
-            report.failure(LISTING_URL, "browser session ended; keeping " + programs.size() + " program(s)");
+            report.failure(LISTING_URL, "browser session ended; keeping " + result.size() + " program(s)");
         } catch (WebDriverException e) {
             report.failure(LISTING_URL, "could not start or drive Chrome: " + firstLine(e));
         } finally {
@@ -128,7 +129,7 @@ public final class AlbertaSeleniumCrawler {
                 }
             }
         }
-        return programs;
+        return result;
     }
 
     /** Loads the listing and waits for results. False (with a failure recorded) when the site refuses the page. */
@@ -150,7 +151,7 @@ public final class AlbertaSeleniumCrawler {
         String before = resultsSignature(driver);
         WebElement item = wait.until(ExpectedConditions.presenceOfElementLocated(option));
         List<WebElement> boxes = item.findElements(By.cssSelector(".coveo-facet-value-checkbox"));
-        WebElement target = boxes.isEmpty() ? item : boxes.get(0);
+        WebElement target = boxes.isEmpty() ? item : boxes.getFirst();
         click(driver, wait, target);
         waitForNewResults(wait, before);
     }
@@ -171,8 +172,8 @@ public final class AlbertaSeleniumCrawler {
     private static String resultsSignature(WebDriver driver) {
         List<WebElement> summary = driver.findElements(By.cssSelector(".CoveoQuerySummary"));
         List<WebElement> link = driver.findElements(By.cssSelector(".CoveoResultList .CoveoResult a.CoveoResultLink"));
-        return (summary.isEmpty() ? "" : text(summary.get(0))) + " | "
-                + (link.isEmpty() ? "" : String.valueOf(link.get(0).getDomProperty("href")));
+        return (summary.isEmpty() ? "" : text(summary.getFirst())) + " | "
+                + (link.isEmpty() ? "" : String.valueOf(link.getFirst().getDomProperty("href")));
     }
 
     /** Waits until the result list differs from {@code before} and has cards again. */
@@ -197,18 +198,19 @@ public final class AlbertaSeleniumCrawler {
         }
     }
 
-    /** Reads the current page of results, then clicks Next until the last page or the limit. */
-    private static void readAllPages(WebDriver driver, WebDriverWait wait, List<Program> programs, Set<String> seen, int limit) {
-        while (programs.size() < limit) {
+    /** Reads the current page of results, then clicks Next until the last page, the limit or a cancel. */
+    private static void readAllPages(WebDriver driver, WebDriverWait wait, List<Program> programs,
+                                     Map<String, Program> seen, int limit, AtomicBoolean cancelled) {
+        while (programs.size() < limit && !isCancelled(cancelled)) {
             readPage(driver, programs, seen, limit);
             List<WebElement> next = driver.findElements(NEXT_PAGE);
-            if (next.isEmpty() || programs.size() >= limit) {
+            if (next.isEmpty() || programs.size() >= limit || isCancelled(cancelled)) {
                 return;
             }
             String before = resultsSignature(driver);
             // Coveo listens on the inner role="button" span, not on the list item around it.
-            List<WebElement> button = next.get(0).findElements(By.cssSelector("[role='button']"));
-            click(driver, wait, button.isEmpty() ? next.get(0) : button.get(0));
+            List<WebElement> button = next.getFirst().findElements(By.cssSelector("[role='button']"));
+            click(driver, wait, button.isEmpty() ? next.getFirst() : button.getFirst());
             waitForNewResults(wait, before);
         }
     }
@@ -224,28 +226,35 @@ public final class AlbertaSeleniumCrawler {
      *   <li>a last paragraph with the faculty ("Alberta School of Business").</li>
      * </ul>
      */
-    private static void readPage(WebDriver driver, List<Program> programs, Set<String> seen, int limit) {
+    private static void readPage(WebDriver driver, List<Program> programs, Map<String, Program> seen, int limit) {
         for (WebElement card : driver.findElements(RESULT)) {
+            List<WebElement> links = card.findElements(By.cssSelector("a.CoveoResultLink"));
+            String url = links.isEmpty() ? null : links.getFirst().getDomProperty("href");
+            if (url == null || url.isBlank()) {
+                continue;
+            }
+            List<WebElement> paragraphs = card.findElements(By.tagName("p"));
+            String type = "";
+            if (!paragraphs.isEmpty()) {
+                String headline = text(paragraphs.getFirst());
+                type = headline.substring(headline.indexOf('–') + 1).trim();
+            }
+            Program already = seen.get(url);
+            if (already != null) {
+                already.setDetail(Columns.PROGRAM_TYPE,
+                        AlbertaSource.mergeTypes(already.getDetail(Columns.PROGRAM_TYPE), type));
+                continue;
+            }
             if (programs.size() >= limit) {
                 return;
             }
-            List<WebElement> links = card.findElements(By.cssSelector("a.CoveoResultLink"));
-            String url = links.isEmpty() ? null : links.get(0).getDomProperty("href");
-            if (url == null || url.isBlank() || !seen.add(url)) {
-                continue;
-            }
-            String subject = text(links.get(0));
+            String subject = text(links.getFirst());
             String credential = "";
-            String type = "";
             String faculty = "";
-            List<WebElement> paragraphs = card.findElements(By.tagName("p"));
             if (!paragraphs.isEmpty()) {
-                WebElement first = paragraphs.get(0);
-                credential = text(first, "strong");
-                String headline = text(first);
-                type = headline.substring(headline.indexOf('–') + 1).trim();
+                credential = text(paragraphs.getFirst(), "strong");
                 if (paragraphs.size() > 1) {
-                    faculty = text(paragraphs.get(paragraphs.size() - 1));
+                    faculty = text(paragraphs.getLast());
                 }
             }
             String modes = String.join(", ", card.findElements(By.cssSelector(".campus-label")).stream()
@@ -259,12 +268,13 @@ public final class AlbertaSeleniumCrawler {
             program.setDetail(Columns.DEGREE, credential);
             program.setDetail(Columns.DESCRIPTION, text(card, ".CoveoExcerpt"));
             programs.add(program);
+            seen.put(url, program);
         }
     }
 
     private static String text(WebElement parent, String css) {
         List<WebElement> found = parent.findElements(By.cssSelector(css));
-        return found.isEmpty() ? "" : text(found.get(0));
+        return found.isEmpty() ? "" : text(found.getFirst());
     }
 
     // textContent works on hidden elements too, unlike getText(). Non-breaking spaces become spaces.

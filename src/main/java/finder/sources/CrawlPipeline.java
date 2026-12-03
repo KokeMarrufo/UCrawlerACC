@@ -1,6 +1,7 @@
 package finder.sources;
 
 import finder.crawl.CatalogLoader;
+import finder.crawl.Columns;
 import finder.crawl.CrawlReport;
 import finder.crawl.CsvWriter;
 import finder.crawl.PageFetcher;
@@ -8,6 +9,7 @@ import finder.crawl.PageStore;
 import finder.crawl.Program;
 import finder.crawl.RobotsTxt;
 import finder.crawl.WebCrawler;
+import finder.text.HtmlParser;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -44,7 +46,7 @@ public final class CrawlPipeline {
         for (Program program : programs) {
             program.setUniversityId(source.id());
         }
-        context.log().accept(source.shortName() + ": " + finder.crawl.CrawlReport.count(programs.size(), "cached program", "cached programs"));
+        context.log().accept(source.shortName() + ": " + CrawlReport.count(programs.size(), "cached program", "cached programs"));
 
         boolean changed = false;
         if (context.discover() && !context.cancelled().get()) {
@@ -59,10 +61,10 @@ public final class CrawlPipeline {
             Merge merged = merge(programs, discovered, snapshotUrls(source, programs, context.pagesDir()));
             programs = merged.programs();
             context.log().accept(source.shortName() + ": discovery found "
-                    + finder.crawl.CrawlReport.count(discovered.size(), "page", "pages") + ", "
-                    + finder.crawl.CrawlReport.count(programs.size() - before, "new program", "new programs")
+                    + CrawlReport.count(discovered.size(), "page", "pages") + ", "
+                    + CrawlReport.count(programs.size() - before, "new program", "new programs")
                     + (merged.filledFields() > 0
-                        ? ", " + finder.crawl.CrawlReport.count(merged.filledFields(), "empty field", "empty fields")
+                        ? ", " + CrawlReport.count(merged.filledFields(), "empty field", "empty fields")
                             + " filled in on cached programs"
                         : ""));
             changed = programs.size() > before || merged.filledFields() > 0;
@@ -78,9 +80,16 @@ public final class CrawlPipeline {
             }
             if (fees > 0) {
                 context.log().accept(source.shortName() + ": "
-                        + finder.crawl.CrawlReport.count(fees, "tuition field", "tuition fields") + " filled in from the fee schedule");
+                        + CrawlReport.count(fees, "tuition field", "tuition fields") + " filled in from the fee schedule");
                 changed = true;
             }
+        }
+
+        int scraped = refreshPages(source, programs, context, report);
+        if (scraped > 0) {
+            context.log().accept(source.shortName() + ": "
+                    + CrawlReport.count(scraped, "empty field", "empty fields") + " filled in from the refreshed pages");
+            changed = true;
         }
         if (changed) {
             try {
@@ -89,8 +98,6 @@ public final class CrawlPipeline {
                 report.failure(csv.toString(), "could not save the catalog: " + ex.getMessage());
             }
         }
-
-        refreshPages(source, programs, context, report);
         report.programs(programs.size());
         report.finish();
         context.log().accept(report.summary());
@@ -143,25 +150,25 @@ public final class CrawlPipeline {
 
     /** Copies each field the cached row has left empty from the scraped row; returns how many. */
     static int fillBlanks(Program cached, Program scraped) {
-        int filled = 0;
-        for (String column : finder.crawl.Columns.stored()) {
-            if (column.equals(finder.crawl.Columns.PROGRAM_ID)) {
+        int result = 0;
+        for (String column : Columns.stored()) {
+            if (column.equals(Columns.PROGRAM_ID)) {
                 continue;
             }
             String value = scraped.getDetail(column);
             if (cached.getDetail(column).isBlank() && !value.isBlank()) {
                 cached.setDetail(column, value);
-                filled++;
+                result++;
             }
         }
-        return filled;
+        return result;
     }
 
     /** Program id → the URL its saved snapshot was fetched from, for programs whose link redirects. */
     static Map<String, String> snapshotUrls(UniversitySource source, List<Program> programs, Path pagesDir) {
-        Map<String, String> urls = new LinkedHashMap<>();
+        Map<String, String> result = new LinkedHashMap<>();
         if (pagesDir == null) {
-            return urls;
+            return result;
         }
         for (Program program : programs) {
             if (program.getId().isBlank()) {
@@ -170,32 +177,39 @@ public final class CrawlPipeline {
             Path snapshot = PageStore.pagePath(pagesDir, source.id(), program.getId());
             try {
                 if (Files.isRegularFile(snapshot)) {
-                    String url = finder.text.HtmlParser.extractUrl(Files.readString(snapshot));
+                    String url = HtmlParser.extractUrl(Files.readString(snapshot));
                     if (url != null && !url.isBlank() && !key(url).equals(key(program.getUrl()))) {
-                        urls.put(program.getId(), url);
+                        result.put(program.getId(), url);
                     }
                 }
             } catch (IOException | RuntimeException ignored) {
                 // An unreadable snapshot only means this program has no alias.
             }
         }
-        return urls;
+        return result;
     }
 
     /** Result of a merge: the catalog to save and how many empty cached fields were filled in. */
     public record Merge(List<Program> programs, int filledFields) {}
 
-    private static void refreshPages(UniversitySource source, List<Program> programs, CrawlContext context, CrawlReport report) {
+    /**
+     * Downloads each program page again and saves its snapshot. Each freshly downloaded page is also
+     * read by the university's scraper ({@link UniversitySource#extractProgram}), and the fields the
+     * catalog row has left empty are filled from it, as on discovery; nothing is overwritten.
+     * Pages already read during this run's discovery are only saved. Returns the fields filled.
+     */
+    private static int refreshPages(UniversitySource source, List<Program> programs, CrawlContext context, CrawlReport report) {
         FileTime runStarted = FileTime.from(report.started());
         int fetched = 0;
+        int result = 0;
         for (Program program : programs) {
             if (context.cancelled().get()) {
                 report.note("Cancelled during page refresh.");
-                return;
+                return result;
             }
             if (fetched >= context.maxPages()) {
                 report.note("Page refresh stopped at the limit of " + context.maxPages() + ".");
-                return;
+                return result;
             }
             if (program.getUrl().isBlank() || program.getId().isBlank()) {
                 continue;
@@ -229,24 +243,36 @@ public final class CrawlPipeline {
                     Thread.sleep(delay);
                 }
                 fetched++;
-                PageFetcher.FetchResult result = context.fetcher().fetch(program.getUrl());
-                if (result == null || !result.ok()) {
-                    report.failure(program.getUrl(), result == null ? "no response" : result.error());
+                PageFetcher.FetchResult fetchResult = context.fetcher().fetch(program.getUrl());
+                if (fetchResult == null || !fetchResult.ok()) {
+                    report.failure(program.getUrl(), fetchResult == null ? "no response" : fetchResult.error());
                     continue;
                 }
-                report.fetched(result.attempts());
-                PageStore.save(context.pagesDir(), source.id(), program.getId(), result.finalUrl(), result.body());
+                report.fetched(fetchResult.attempts());
+                PageStore.save(context.pagesDir(), source.id(), program.getId(), fetchResult.finalUrl(), fetchResult.body());
                 report.pageSaved();
+                result += fillFromPage(source, program, fetchResult.finalUrl(), fetchResult.body());
                 if (report.pagesSaved() % 25 == 0) {
-                    context.log().accept(source.shortName() + ": " + finder.crawl.CrawlReport.count(report.pagesSaved(), "page", "pages") + " saved");
+                    context.log().accept(source.shortName() + ": " + CrawlReport.count(report.pagesSaved(), "page", "pages") + " saved");
                 }
             } catch (IOException ex) {
                 report.failure(program.getUrl(), "could not save snapshot: " + ex.getMessage());
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 report.note("Interrupted during page refresh.");
-                return;
+                return result;
             }
+        }
+        return result;
+    }
+
+    /** Runs the scraper on a downloaded page and fills the row's empty fields from it; returns how many. */
+    static int fillFromPage(UniversitySource source, Program program, String url, String html) {
+        try {
+            Program scraped = source.extractProgram(url, html);
+            return scraped == null ? 0 : fillBlanks(program, scraped);
+        } catch (RuntimeException ex) {
+            return 0; // a page the scraper cannot read still has its snapshot saved
         }
     }
 

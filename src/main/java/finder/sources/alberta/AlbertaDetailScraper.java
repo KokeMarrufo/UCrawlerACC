@@ -54,7 +54,8 @@ public final class AlbertaDetailScraper {
         }
         set(program, Columns.ACADEMIC_UNIT, field(html, "Faculty"));
         set(program, Columns.MODE_OF_DELIVERY, field(html, "Delivery Mode"));
-        set(program, Columns.PROGRAM_TYPE, field(html, "Program Type"));
+        set(program, Columns.PROGRAM_TYPE,
+                AlbertaSource.mergeTypes(program.getDetail(Columns.PROGRAM_TYPE), field(html, "Program Type")));
         if (program.getDetail(Columns.DEGREE).isEmpty()) {
             set(program, Columns.DEGREE, field(html, "Degree Level"));
         }

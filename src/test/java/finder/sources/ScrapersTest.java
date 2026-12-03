@@ -52,8 +52,8 @@ class ScrapersTest {
     }
 
 
-    private static CrawlContext context(Path dir, PageFetcher fetcher, int maxPages) {
-        return new CrawlContext(dir, dir.resolve("pages"), fetcher, true, maxPages, 0, null, null);
+    private static CrawlContext context(Path dir, PageFetcher fetcher) {
+        return new CrawlContext(dir, dir.resolve("pages"), fetcher, true, 5, 0, null, null);
     }
 
     // ---------------------------------------------------------------- Alberta
@@ -86,6 +86,47 @@ class ScrapersTest {
     }
 
     @Test
+    void albertaProgramListedUnderTwoTypesKeepsBothAndGetsBothRates() {
+        // The listing found it under Thesis Based; its page only says Course Based
+        Program p = new Program("Accounting", "Master of Accounting", "", "https://www.ualberta.ca/x.html");
+        p.setDetail(Columns.PROGRAM_TYPE, "Thesis Based");
+        finder.sources.alberta.AlbertaDetailScraper.scrape(p.getUrl(), ALBERTA_PAGE, p, SourceRegistry.byId("alberta"));
+        assertEquals("Course Based or Thesis Based", p.getDetail(Columns.PROGRAM_TYPE), "merged, not replaced");
+
+        finder.sources.alberta.AlbertaFeeSchedule.Rates rates =
+                new finder.sources.alberta.AlbertaFeeSchedule.Rates("2026", "$5,022.12", "$432.85");
+        assertEquals(4, finder.sources.alberta.AlbertaFeeSchedule.apply(p, rates, rates));
+        assertEquals("$5,022.12", p.getDetail(Columns.TUITION_YEAR_DOMESTIC));
+        assertEquals("$432.85", p.getDetail(Columns.TUITION_CREDIT_DOMESTIC));
+
+        Program again = new Program("Accounting", "Master of Accounting", "", "https://www.ualberta.ca/x.html");
+        again.setDetail(Columns.PROGRAM_TYPE, "Course Based or Thesis Based");
+        finder.sources.alberta.AlbertaDetailScraper.scrape(again.getUrl(), ALBERTA_PAGE, again, SourceRegistry.byId("alberta"));
+        assertEquals("Course Based or Thesis Based", again.getDetail(Columns.PROGRAM_TYPE), "each type kept once");
+    }
+
+    @Test
+    void aPlainRefreshFillsTheAdmissionFactsFromThePageWithoutOverwriting(@TempDir Path dir) throws Exception {
+        String url = "https://www.ualberta.ca/en/graduate-programs/master-of-accounting-business.html";
+        Program cached = new Program("Accounting", "Master of Accounting", "Alberta School of Business", url);
+        cached.setDetail(Columns.PROGRAM_ID, "UA5A7FD56818");
+        cached.setDetail(Columns.PROGRAM_TYPE, "Course Based");
+        cached.setDetail(Columns.MODE_OF_DELIVERY, "Online");
+        CsvWriter.save(List.of(cached), dir.resolve("alberta_programs.csv"));
+
+        // discover = false: a refresh, no browser
+        CrawlPipeline.run(SourceRegistry.byId("alberta"),
+                new CrawlContext(dir, dir.resolve("pages"), new FakeSite().page(url, ALBERTA_PAGE), false, 5, 0, null, null));
+
+        Program saved = CatalogLoader.load(dir.resolve("alberta_programs.csv")).getFirst();
+        assertEquals("6 years", saved.getDetail(Columns.MAX_TIME));
+        assertEquals("3.0 GPA", saved.getDetail(Columns.ADMISSION_AVERAGE));
+        assertEquals("TOEFL 93; IELTS 6.5", saved.getDetail(Columns.ENGLISH_REQUIREMENT));
+        assertEquals("Online", saved.getDetail(Columns.MODE_OF_DELIVERY), "a cached value is never overwritten");
+        assertEquals("Master of Accounting", saved.getName());
+    }
+
+    @Test
     void albertaWithoutABrowserRefreshesKnownPagesAndSaysWhy(@TempDir Path dir) {
         String previous = System.getProperty("finder.seleniumManager");
         System.setProperty("finder.seleniumManager", "false");
@@ -93,9 +134,9 @@ class ScrapersTest {
             org.junit.jupiter.api.Assumptions.assumeTrue(finder.crawl.DriverConfig.resolve() == null,
                     "a ChromeDriver path is configured on this machine");
             CrawlReport report = new CrawlReport("Alberta");
-            assertTrue(SourceRegistry.byId("alberta").discover(context(dir, new FakeSite(), 5), report).isEmpty());
+            assertTrue(SourceRegistry.byId("alberta").discover(context(dir, new FakeSite()), report).isEmpty());
             assertEquals(CrawlReport.METHOD_HTTP_FALLBACK, report.method());
-            assertTrue(report.notes().get(0).contains("ChromeDriver"));
+            assertTrue(report.notes().getFirst().contains("ChromeDriver"));
         } finally {
             if (previous == null) {
                 System.clearProperty("finder.seleniumManager");
@@ -112,6 +153,10 @@ class ScrapersTest {
         assertEquals("TOEFL 92; IELTS 6.5; Pearson 65",
                 ScrapeText.englishTests("Minimum TOEFL: IBT-92 (23 per band). Minimum IELTS: 6.5. Minimum Pearson: 65"));
         assertEquals("", ScrapeText.englishTests("English-language proficiency is required."));
+        // Alberta's wording: the score comes before the test name, and a sub-score or the next test follows it
+        assertEquals("IELTS 7.0; CAEL 70; PTE 62", ScrapeText.englishTests("an overall band score of 7.0 on IELTS with "
+                + "at least 6.0 on each band; a minimum overall score of 70 on the CAEL with at least 60 on each subtest; "
+                + "a minimum score of 62 on the PTE Academic a minimum score of 176 on the CAMBRIDGE test, with at least 169"));
         assertEquals("6 years", ScrapeText.digits("six years"));
         assertEquals(List.of(List.of("Intake", "Open"), List.of("FALL", "Sept 15")),
                 ScrapeText.rows("<table><tr><th>Intake</th><th>Open</th></tr><tr><td>FALL</td><td>Sept&nbsp;15</td></tr></table>"));
@@ -142,9 +187,11 @@ class ScrapersTest {
     @Test
     void catalogsWrittenBeforeTheNewColumnsStillLoad(@TempDir Path dir) throws Exception {
         Path old = dir.resolve("old.csv");
-        Files.writeString(old, "\"Specialization\",\"Program Name\",\"Faculty\",\"URL\",\"Program ID\",\"Degree\"\n"
-                + "\"Math\",\"Math (MSc)\",\"Science\",\"https://x.ca/math\",\"UT0000000001\",\"MSc\"\n");
-        Program loaded = CatalogLoader.load(old).get(0);
+        Files.writeString(old, """
+                "Specialization","Program Name","Faculty","URL","Program ID","Degree"
+                "Math","Math (MSc)","Science","https://x.ca/math","UT0000000001","MSc"
+                """);
+        Program loaded = CatalogLoader.load(old).getFirst();
         assertEquals("MSc", loaded.getDetail(Columns.DEGREE));
         assertEquals("", loaded.getDetail(Columns.ENGLISH_REQUIREMENT));
         Path rewritten = dir.resolve("new.csv");

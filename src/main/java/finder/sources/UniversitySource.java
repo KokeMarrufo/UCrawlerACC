@@ -10,8 +10,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -112,15 +114,15 @@ public abstract class UniversitySource {
      */
     protected Map<String, WebCrawler.CrawledPage> fetchPages(CrawlContext context, CrawlReport report, String label,
                                                             List<String> urls) {
-        Map<String, WebCrawler.CrawledPage> pages = new java.util.LinkedHashMap<>();
-        if (urls.isEmpty() || !politePause(context, urls.get(0), report)) {
-            return pages;
+        Map<String, WebCrawler.CrawledPage> result = new LinkedHashMap<>();
+        if (urls.isEmpty() || !politePause(context, urls.getFirst(), report)) {
+            return result;
         }
         WebCrawler.Config config = new WebCrawler.Config(label, urls, null, null, 0, urls.size(),
                 context.delayMillis(), context.cancelled());
         report.absorb(new WebCrawler(context.fetcher()).crawl(config,
-                page -> pages.put(WebCrawler.normalize(page.requestedUrl()), page)));
-        return pages;
+                page -> result.put(WebCrawler.normalize(page.requestedUrl()), page)));
+        return result;
     }
 
     /** Waits the larger of the configured delay and the host's Crawl-delay; false when interrupted. */
@@ -143,7 +145,7 @@ public abstract class UniversitySource {
      * crawlers fetch the detail pages they found.
      */
     protected void crawlPages(CrawlContext context, CrawlReport report, String label, List<String> seeds,
-                              int maxDepth, java.util.function.Consumer<WebCrawler.CrawledPage> visitor) {
+                              int maxDepth, Consumer<WebCrawler.CrawledPage> visitor) {
         int budget = maxDepth == 0 ? context.maxPages() : context.maxPages() + seeds.size();
         WebCrawler.Config config = new WebCrawler.Config(
                 label,

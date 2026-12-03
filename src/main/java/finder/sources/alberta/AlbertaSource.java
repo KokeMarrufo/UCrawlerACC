@@ -125,11 +125,11 @@ public final class AlbertaSource extends UniversitySource {
                 + "/year, course " + orNone(international.coursePerCredit()) + "/credit");
         report.note("Alberta tuition is the standard rate for each program type. Programs on Alberta's non-standard "
                 + "fee list (kept in a Google Doc the crawler cannot read) may be charged differently.");
-        int filled = 0;
+        int result = 0;
         for (Program program : programs) {
-            filled += AlbertaFeeSchedule.apply(program, domestic, international);
+            result += AlbertaFeeSchedule.apply(program, domestic, international);
         }
-        return filled;
+        return result;
     }
 
     private static String orNone(String value) {
@@ -139,6 +139,36 @@ public final class AlbertaSource extends UniversitySource {
     @Override
     public Program extractProgram(String url, String html) {
         return AlbertaDetailScraper.scrape(url, html, null, this);
+    }
+
+    /**
+     * Joins two program-type values into one, e.g. "Thesis Based" + "Course Based" →
+     * "Course Based or Thesis Based" (the bundled catalog's form). Either side may already hold
+     * several types joined by "or", "and" or commas; each type is kept once, in alphabetical order.
+     * {@link AlbertaFeeSchedule#apply} then gives a merged program both the yearly and per-credit rates.
+     */
+    static String mergeTypes(String first, String second) {
+        // At most three types, so each one is inserted at its alphabetical place in a plain list
+        List<String> types = new ArrayList<>();
+        for (String side : new String[] {first, second}) {
+            if (side == null) {
+                continue;
+            }
+            for (String part : side.split("(?i)\\s*(?:,|/|\\bor\\b|\\band\\b)\\s*")) {
+                String type = part.trim();
+                if (type.isEmpty()) {
+                    continue;
+                }
+                int at = 0;
+                while (at < types.size() && types.get(at).compareToIgnoreCase(type) < 0) {
+                    at++;
+                }
+                if (at == types.size() || !types.get(at).equalsIgnoreCase(type)) {
+                    types.add(at, type);
+                }
+            }
+        }
+        return String.join(" or ", types);
     }
 
     /**

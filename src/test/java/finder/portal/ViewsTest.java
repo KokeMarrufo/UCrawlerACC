@@ -1,5 +1,6 @@
 package finder.portal;
 
+import finder.crawl.Program;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,7 +20,7 @@ class ViewsTest {
 
     @Test
     void programPageShowsTheRateAUniversityPublishesWhenThereIsNoYearlyFigure() {
-        finder.crawl.Program p = new finder.crawl.Program("CS", "Computer Science (M.Sc.)", "", "u");
+        Program p = new Program("CS", "Computer Science (M.Sc.)", "", "u");
         assertEquals("Not published", ProgramPage.tuition(null, p, false));
         p.setDetail(finder.crawl.Columns.TUITION_CREDIT_DOMESTIC, "$432.85");
         assertEquals("$432.85 per credit", ProgramPage.tuition(null, p, false));

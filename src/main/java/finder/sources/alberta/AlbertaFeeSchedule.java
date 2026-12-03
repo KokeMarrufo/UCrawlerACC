@@ -113,15 +113,15 @@ public final class AlbertaFeeSchedule {
      */
     public static int apply(Program program, Rates domestic, Rates international) {
         String type = program.getDetail(Columns.PROGRAM_TYPE).toLowerCase(Locale.ROOT);
-        int filled = 0;
+        int result = 0;
         if (type.contains("thesis")) {
-            filled += ScrapeText.fill(program, Columns.TUITION_YEAR_DOMESTIC, domestic.thesisPerYear());
-            filled += ScrapeText.fill(program, Columns.TUITION_YEAR_INTERNATIONAL, international.thesisPerYear());
+            result += ScrapeText.fill(program, Columns.TUITION_YEAR_DOMESTIC, domestic.thesisPerYear());
+            result += ScrapeText.fill(program, Columns.TUITION_YEAR_INTERNATIONAL, international.thesisPerYear());
         }
         if (type.contains("course") || type.contains("practicum")) {
-            filled += ScrapeText.fill(program, Columns.TUITION_CREDIT_DOMESTIC, domestic.coursePerCredit());
-            filled += ScrapeText.fill(program, Columns.TUITION_CREDIT_INTERNATIONAL, international.coursePerCredit());
+            result += ScrapeText.fill(program, Columns.TUITION_CREDIT_DOMESTIC, domestic.coursePerCredit());
+            result += ScrapeText.fill(program, Columns.TUITION_CREDIT_INTERNATIONAL, international.coursePerCredit());
         }
-        return filled;
+        return result;
     }
 }

@@ -32,7 +32,7 @@ Alumni can also create their own account on the landing page. The old `admin`/`a
 mvn test
 ```
 
-There are 245 JUnit 5 tests. None of them touch the network: the crawler tests use a fake site and a local HTTP server, and the portal tests start a real server on a free port with a temporary data folder.
+There are 247 JUnit 5 tests. None of them touch the network: the crawler tests use a fake site and a local HTTP server, and the portal tests start a real server on a free port with a temporary data folder.
 
 ## Demo walkthrough (the whole flow, about 7 minutes)
 
@@ -82,7 +82,7 @@ mvn -q compile exec:java -Dexec.mainClass=finder.sources.CrawlMain -Dexec.args="
 mvn -q compile exec:java -Dexec.mainClass=finder.analysis.IndexBenchmark
 ```
 
-- A refresh fetches each program page again (plain HTTP with timeouts, retries and a size cap), parses it, and saves a compact snapshot under `data/pages/<university>/`. If a page fails, its old snapshot is kept. The catalog CSV is replaced atomically and never with an empty file.
+- A refresh fetches each program page again (plain HTTP with timeouts, retries and a size cap), parses it, and saves a compact snapshot under `data/pages/<university>/`. The university's scraper also reads each downloaded page and fills catalog fields that are still empty (for Alberta: maximum time, admission average, English requirement); nothing is overwritten. If a page fails, its old snapshot is kept. The catalog CSV is replaced atomically and never with an empty file.
 - `--discover` also walks the university's program listing (breadth-first, same host and path prefix only) to add new programs. Existing rows are never dropped.
 - Known limitation: the UBC listing needs a browser (see [UBC listing with Selenium](#ubc-listing-with-selenium)), and so does the Alberta listing (see [Alberta listing with Selenium](#alberta-listing-with-selenium)). The McGill listing is built with JavaScript, so `--discover` cannot read it. Its program list comes from the group's combined export in `data/import/`. Refreshing program pages works for all five universities without a browser.
 - `IndexBenchmark` times a full scan against an index lookup. It is a measurement for the report and is not part of the portal.
