@@ -4,7 +4,7 @@ Peng Guo · 110217821 · Group 8 · December 1, 2026
 
 ## Responsibilities
 
-I am responsible for University of Toronto crawling and data integration, Toronto-specific HTML parsing, frequency counting and inverted indexing. The index and frequency modules retain the project's existing implementation. My integration work covers the Toronto refresh and parser, saved text loading, catalog compatibility and checks across the shared corpus.
+I am responsible for University of Toronto crawling and data integration, Toronto-specific HTML parsing, frequency counting and inverted indexing. I adapted my Assignment 3 Boyer–Moore bad-character search to count whole words in saved program text. The project retains its shared inverted index for search and ranking. My integration work covers the Toronto refresh and parser, saved text loading, catalog compatibility and checks across the shared corpus.
 
 ## Toronto crawling and parsing
 
@@ -18,9 +18,9 @@ The discovery merge preserves existing degrees that share a URL. The Toronto cat
 
 `InvertedIndex.java` stores a HashMap from each word to a LinkedHashMap of document IDs and Posting records. `Posting.java` stores word positions in a growable integer array. The index is built when the corpus loads and rebuilt after a completed refresh.
 
-For example, computer -> page A -> [0, 2] means that computer occurs twice on page A. `FrequencyCount` validates the input and reads the stored occurrence count. Result cards and the program-detail query count use this same index. Queries do not scan every saved page again. Phrase matching checks consecutive positions using binary search.
+For example, computer -> page A -> [0, 2] means that computer occurs twice on page A. `FrequencyCount` validates the query and searches the selected page’s normalized text with Boyer–Moore. Spaces around the word enforce whole-word matching. On a mismatch, the last-occurrence table determines the shift. Both result cards and program details call this counter. Phrase matching checks consecutive positions using binary search.
 
-The most-mentioned topics retain the existing HashMap counting and binary heap. Search-frequency tracking and page ranking remain separate shared modules. I retain and take responsibility for the existing index and frequency implementation; I do not claim to have newly written the shared index, heap or portal.
+The most-mentioned topics retain the existing HashMap counting and binary heap. Search-frequency tracking and page ranking remain separate shared modules. My tests check the Boyer–Moore counts against the shared index and independent token counts.
 
 ## Data and validation
 
@@ -34,14 +34,14 @@ Actual local screenshots show Toronto Computer Science with computer ×7 and a o
 
 1. Start `./run-local.command` and open http://127.0.0.1:8748/. The demo refresh limit defaults to one source page.
 2. Sign in with the existing demo account, search computer, then choose Toronto.
-3. Open MSc Computer Science (`UTFC27E12259`) and show computer ×7. Both card and detail counts come from the index.
-4. In VS Code, show `InvertedIndex.addDocument`, `InvertedIndex.frequency` and `Posting.count`. Explain word -> document -> positions; the number of positions is the frequency.
+3. Open MSc Computer Science (`UTFC27E12259`) and show computer ×7. Both card and detail counts come from Boyer–Moore.
+4. In VS Code, show `FrequencyCount.boyerMooreCount`. Trace a right-to-left comparison and a bad-character shift. Then show the independent index check in `FrequencyIntegrationTest`.
 5. In the advisor desk, select Toronto and start a refresh with discovery unchecked. Show the result and rebuilt corpus.
 
 Run `./test-local.command` for verification. The tests use saved fixtures and local servers. First-time builds may need internet access for Maven dependencies and plugins.
 
 ## Group documentation
 
-The report and presentation record Peng Guo as responsible for inverted indexing and frequency counting, retaining the existing shared implementation. Other members' final ownership remains for the group to complete. Historical team performance measurements are labelled as baseline results. The personal report, slides and demo notes describe this index-based version.
+The report and presentation record Peng Guo as responsible for inverted indexing and frequency counting, using the existing shared index and the Assignment 3 Boyer–Moore word counter. Other members' final ownership remains for the group to complete. Historical team performance measurements are labelled as baseline results. The December 1 Office files document the earlier index-based version. Use the demonstration steps above for this revision.
 
 Editable personal materials: [Word report, PowerPoint slides and demo notes](peng-materials/README.md).

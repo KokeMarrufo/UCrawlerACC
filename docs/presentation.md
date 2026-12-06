@@ -44,7 +44,7 @@
 
 *Point at `data ×25 science ×22` on the first card.*
 
-"**Frequency count** shows how often a word appears in one saved source page. Result cards reuse the index counts. The program detail page reads the same stored index counts. Peng is responsible for frequency counting and inverted indexing, retaining the existing implementation. Toronto Computer Science currently shows computer seven times."
+"**Frequency count** shows how often a word appears in one saved source page. I adapted my Assignment 3 Boyer–Moore search for this feature. The result card and detail page both count whole-word matches in the saved page text. The shared inverted index still finds candidate pages. Toronto Computer Science currently shows computer seven times."
 
 *Open "Why this rank?".*
 

@@ -4,6 +4,7 @@ import finder.rank.BinaryHeap;
 import finder.text.Tokens;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -13,8 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Frequency count: how many times a word occurs on one program page (one URL), read from the
- * inverted index, plus the most frequent content words of a page for the "page insights" panel.
+ * Frequency count: how many times a word occurs on one program page (one URL), using Boyer–Moore on normalized page text, plus the most frequent content words of a page for the "page insights" panel.
  * An unknown page is an error, not a count of zero.
  */
 public final class FrequencyCount {
@@ -63,7 +63,32 @@ public final class FrequencyCount {
         if (tokens.size() != 1) {
             return Result.error("Count one word at a time (letters only, at least two).");
         }
-        return Result.ok(tokens.get(0), index.frequency(tokens.get(0), docId));
+        return Result.ok(tokens.get(0), boyerMooreCount(index.normalizedPage(docId), tokens.get(0)));
+    }
+
+    // Assignment 3 bad-character search. Spaces mark whole-word boundaries.
+    private static int boyerMooreCount(String text, String word) {
+        String pattern = " " + word + " ";
+        int[] last = new int[128]; // Tokens.words produces a-z and the separator is a space.
+        Arrays.fill(last, -1);
+        for (int i = 0; i < pattern.length(); i++) {
+            last[pattern.charAt(i)] = i;
+        }
+        int start = 0;
+        int count = 0;
+        while (start <= text.length() - pattern.length()) {
+            int j = pattern.length() - 1;
+            while (j >= 0 && pattern.charAt(j) == text.charAt(start + j)) {
+                j--;
+            }
+            if (j < 0) {
+                count++;
+                start += pattern.length() - 1; // Adjacent matches share their boundary space.
+            } else {
+                start += Math.max(1, j - last[text.charAt(start + j)]);
+            }
+        }
+        return count;
     }
 
     /** Per-term counts for a result card: "machine ×12, learning ×9". */
@@ -73,7 +98,8 @@ public final class FrequencyCount {
             return out;
         }
         for (String term : terms) {
-            out.put(term, index.frequency(term, docId));
+            Result result = count(term, docId);
+            out.put(term, result.ok() ? result.count() : 0);
         }
         return out;
     }

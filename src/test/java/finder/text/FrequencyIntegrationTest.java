@@ -3,6 +3,8 @@ package finder.text;
 import finder.universities.Corpus;
 import finder.portal.SearchService;
 import finder.index.SearchFrequency;
+import finder.index.FrequencyCount;
+import finder.index.InvertedIndex;
 import java.nio.file.Path;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -12,6 +14,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class FrequencyIntegrationTest {
     @Test
     void portalCountsAgreeWithTheIndexForEveryBundledProgram(@TempDir Path dir) {
+        InvertedIndex sample=new InvertedIndex();
+        sample.addDocument("sample","Computer,COMPUTER computers coMputer.");
+        FrequencyCount counter=new FrequencyCount(sample);
+        assertEquals(3,counter.count("computer","sample").count());
+        assertEquals(Map.of("computer",3,"computers",1),
+                counter.counts(List.of("computer","computers"),"sample"));
         Corpus corpus=Corpus.load(Path.of("data"));
         SearchService search=new SearchService(corpus,new SearchFrequency(dir.resolve("history.tsv")));
         assertEquals(593,corpus.documents().size());
