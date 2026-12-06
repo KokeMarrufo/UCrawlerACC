@@ -28,6 +28,12 @@ public final class InvertedIndex {
     private final Map<String, Map<String, Posting>> postings = new HashMap<>();
     private final Map<String, Integer> documentLengths = new LinkedHashMap<>();
 
+    private final Map<String, String> normalizedPages = new HashMap<>();
+
+    String normalizedPage(String docId) {
+        return normalizedPages.get(docId);
+    }
+
     /** Indexes one document. Re-adding the same id is rejected so counts are never doubled. */
     public void addDocument(String docId, String text) {
         if (docId == null || docId.isBlank()) {
@@ -38,6 +44,7 @@ public final class InvertedIndex {
         }
         List<String> tokens = Tokens.words(text);
         documentLengths.put(docId, tokens.size());
+        normalizedPages.put(docId, " " + String.join(" ", tokens) + " ");
         for (int position = 0; position < tokens.size(); position++) {
             postings.computeIfAbsent(tokens.get(position), key -> new LinkedHashMap<>())
                     .computeIfAbsent(docId, Posting::new)
