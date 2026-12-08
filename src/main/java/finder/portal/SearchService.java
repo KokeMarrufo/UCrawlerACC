@@ -404,13 +404,8 @@ public final class SearchService {
                     matched++;
                 }
             }
-            // Calculate exact phrase frequency using Boyer-Moore.
-            SearchDocument rankingDocument = current.corpus().document(entry.getKey());
-            int phraseHits = 0;
-            if (phrase.size() > 1 && rankingDocument != null) {
-                phraseHits = BoyerMoore.countPhrase(
-                        rankingDocument.text(), String.join(" ", phrase));
-            }
+            // Use the positional inverted index for efficient phrase ranking.
+            int phraseHits = current.corpus().index().phraseCount(phrase, entry.getKey());
             if (matched == terms.size() || phraseHits > 0) {
                 complete.add(entry.getKey());
             }
@@ -462,12 +457,16 @@ public final class SearchService {
         int to = Math.min(ranked.size(), page * PAGE_SIZE);
 
         LinkedHashSet<String> termSet = new LinkedHashSet<>(terms);
+        String phraseText = phrase.size() > 1 ? String.join(" ", phrase) : "";
         List<Hit> hits = new ArrayList<>();
         for (KeywordRanker.Hit hit : ranked.subList(from, to)) {
             Program program = current.corpus().programById(hit.docId());
             SearchDocument document = current.corpus().document(hit.docId());
+            // Run Boyer-Moore only for results displayed on the current page.
+            int displayedPhraseHits = phraseText.isEmpty() || document == null ? 0
+                    : BoyerMoore.countPhrase(document.text(), phraseText);
             hits.add(new Hit(program, document, current.corpus().universityName(program.getUniversityId()),
-                    hit.score(), hit.nameTerms(), hit.phraseHits(), phrase.size() > 1 ? String.join(" ", phrase) : "",
+                    hit.score(), hit.nameTerms(), displayedPhraseHits, phraseText,
                     current.counts().counts(terms, hit.docId()),
                     Snippet.around(document.text(), termSet, 240),
                     current.corpus().profile(hit.docId()), values.get(hit.docId()),

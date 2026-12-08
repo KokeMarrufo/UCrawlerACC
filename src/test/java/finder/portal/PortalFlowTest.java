@@ -533,4 +533,44 @@ class PortalFlowTest {
         assertNotNull(status.body());
         assertTrue(status.body().contains("\"running\":false"), status.body());
     }
+
+    @Test
+    void rankingChartsAppearInsideRankExplanations() throws Exception {
+        PortalServer server = portal();
+        Browser alumni = new Browser(server);
+        alumni.signIn("alumni", "Alumni#2026");
+
+        HttpResponse<String> response =
+                alumni.get("/app?q=computer+science");
+
+        assertEquals(200, response.statusCode());
+
+        String html = response.body();
+
+        assertFalse(html.contains("ranking-dashboard"));
+        assertFalse(html.contains("Search Ranking Overview"));
+
+        assertTrue(html.contains("data-ranking-action=\"expand\""));
+        assertTrue(html.contains("data-ranking-action=\"collapse\""));
+
+        Matcher panels = Pattern.compile(
+                "<details class=\"rankwhy\">(.*?)</details>",
+                Pattern.DOTALL).matcher(html);
+
+        int count = 0;
+
+        while (panels.find()) {
+            String panel = panels.group(1);
+
+            assertTrue(panel.contains("Why this rank?"));
+            assertTrue(panel.contains("ranking-chart-item"));
+            assertTrue(panel.contains("ranking-bar-fill"));
+            assertTrue(panel.contains("Exact phrase"));
+
+            count++;
+        }
+
+        assertTrue(count > 0, "Search results contain ranking charts");
+    }
+
 }
