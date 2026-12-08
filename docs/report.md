@@ -55,6 +55,10 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 | Configuration, timing | `finder.AppConfig`, `finder.analysis.IndexBenchmark` | `[[OWNER]]` |
 | Tests | `src/test/java/finder/**` (249 tests) | `[[OWNER(S)]]` |
 
+### Peng Guo: Toronto integration
+
+The Toronto refresh uses the shared HtmlParser to extract text from the Toronto content area. My crawler, parser, and page word counts are documented in [my contribution notes](peng-contribution.md).
+
 ## 3. Additional features (beyond the required list)
 
 - **Five universities in one search.** One adapter module per university behind the `UniversitySource` interface. The portal filters by university and shows per-university result counts.

@@ -25,6 +25,7 @@ public record SearchDocument(
 
     public enum TextSource {
         PAGE_SNAPSHOT("Parsed from the saved program page"),
+        TEXT_SNAPSHOT("Parsed from the original collector's saved page text"),
         CATALOG_FIELDS("Catalog fields only (no saved page yet)");
 
         private final String label;
@@ -39,6 +40,6 @@ public record SearchDocument(
     }
 
     public boolean savedPage() {
-        return source == TextSource.PAGE_SNAPSHOT;
+        return source == TextSource.PAGE_SNAPSHOT || source == TextSource.TEXT_SNAPSHOT;
     }
 }

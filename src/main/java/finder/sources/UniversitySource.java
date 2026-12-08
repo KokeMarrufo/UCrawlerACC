@@ -73,6 +73,15 @@ public abstract class UniversitySource {
         return true;
     }
 
+    /** Universities can customize page refresh without replacing the shared portal flow. */
+    public int refreshPages(List<Program> programs, CrawlContext context, CrawlReport report) {
+        return CrawlPipeline.refreshPages(this, programs, context, report);
+    }
+
+    public void saveCatalog(List<Program> programs, java.nio.file.Path csv) throws java.io.IOException {
+        finder.crawl.CsvWriter.save(programs, csv);
+    }
+
     /**
      * Finds programs on the live site. The default walks the listing breadth-first with the shared
      * {@link WebCrawler} and turns every program page into a row with {@link #extractProgram}.

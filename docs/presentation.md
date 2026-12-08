@@ -36,7 +36,7 @@
 
 "A word that is on no page is corrected, the search runs on the correction and says so. If I insist on the misspelling…" *(click "Search for enginering anyway")* "…I get alternatives within two edits, closest first."
 
-### 2:45 – 4:15 · Results: index, ranking, frequency — `[[owner of inverted index]]`, `[[owner of page ranking]]`, `[[owner of frequency count]]`
+### 2:45 – 4:15 · Results: index, ranking, frequency — Peng Guo (index and frequency), `[[owner of page ranking]]`
 
 *Search `data science`. Point at the university chips.*
 
@@ -44,7 +44,7 @@
 
 *Point at `data ×25 science ×22` on the first card.*
 
-"**Frequency count** is the number of occurrences of a word in one URL: the length of one posting list, so it costs O(1) after two hash lookups."
+"**Frequency count** shows how often a word appears in one saved source page. I connected FrequencyCount to the saved text in Corpus and to Meng Wang’s shared Boyer–Moore matcher. The result card and detail page both count whole-word matches in the saved page text. The shared inverted index still finds candidate pages. Toronto Computer Science currently shows computer seven times."
 
 *Open "Why this rank?".*
 
@@ -119,3 +119,5 @@
 5. Apply: bad email and GPA → fix → statement `I want to deepen my knowlege of applied reserch.` → click the two fixes → choose a term → submit.
 6. Advisor tab → open Omar Haddad's flagged statement → accept the application → *Program data* → *Start crawl* for Windsor. To make it shorter, start the portal with `-Dfinder.maxPages=5`.
 7. (If asked) alumnus tab → *My applications* shows *Accepted*.
+
+Peng’s updated local demonstration and attribution are in [peng-contribution.md](peng-contribution.md). Earlier performance and similarity examples in this team script are baseline examples; the local integration verification uses the screenshots in `peng-screenshots/`.

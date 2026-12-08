@@ -1,11 +1,15 @@
 package finder.index;
 
 import finder.rank.BinaryHeap;
+import finder.rank.BoyerMoore;
 import finder.text.Tokens;
+import finder.universities.Corpus;
+import finder.universities.SearchDocument;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,8 +17,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Frequency count: how many times a word occurs on one program page (one URL), read from the
- * inverted index, plus the most frequent content words of a page for the "page insights" panel.
+ * Frequency count: how many times a word occurs on one program page (one URL), using Boyer–Moore on normalized page text, plus the most frequent content words of a page for the "page insights" panel.
  * An unknown page is an error, not a count of zero.
  */
 public final class FrequencyCount {
@@ -46,14 +49,29 @@ public final class FrequencyCount {
     private static final Pattern WEB_ADDRESS = Pattern.compile("(?i)\\b(?:https?://|www\\.)\\S+");
     static final Set<String> URL_PIECES = Set.of("http", "https", "www", "html", "htm", "php", "aspx");
 
-    private final InvertedIndex index;
+    private final Corpus corpus;
 
-    public FrequencyCount(InvertedIndex index) {
-        this.index = index;
+    public FrequencyCount(Corpus corpus) {
+        this.corpus = corpus;
     }
 
     public Result count(String word, String docId) {
-        if (docId == null || docId.isBlank() || index == null || !index.knows(docId)) {
+        return countWord(word, pageText(docId));
+    }
+
+    private String pageText(String docId) {
+        if (corpus == null || docId == null || docId.isBlank()) {
+            return null;
+        }
+        SearchDocument doc = corpus.document(docId);
+        if (doc == null) {
+            return null;
+        }
+        return " " + String.join(" ", Tokens.words(doc.text())) + " ";
+    }
+
+    private static Result countWord(String word, String page) {
+        if (page == null) {
             return Result.error("That page is not in the index.");
         }
         if (word == null || word.isBlank()) {
@@ -63,17 +81,20 @@ public final class FrequencyCount {
         if (tokens.size() != 1) {
             return Result.error("Count one word at a time (letters only, at least two).");
         }
-        return Result.ok(tokens.get(0), index.frequency(tokens.get(0), docId));
+        String term = tokens.get(0);
+        BoyerMoore matcher = new BoyerMoore(" " + term + " ");
+        return Result.ok(term, matcher.evaluateFrequency(page));
     }
 
-    /** Per-term counts for a result card: "machine ×12, learning ×9". */
+    /** Normalize each result page once for all its query terms. */
     public Map<String, Integer> counts(List<String> terms, String docId) {
-        Map<String, Integer> out = new java.util.LinkedHashMap<>();
-        if (terms == null) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        if (terms == null || terms.isEmpty()) {
             return out;
         }
+        String page = pageText(docId);
         for (String term : terms) {
-            out.put(term, index.frequency(term, docId));
+            out.put(term, countWord(term, page).count());
         }
         return out;
     }

@@ -162,6 +162,11 @@ public final class HtmlParser {
         return "";
     }
 
+    /** Remove comments and non-content blocks before selecting a site's main section. */
+    public static String stripNonContent(String html) {
+        return NON_CONTENT.matcher(COMMENT.matcher(html).replaceAll(" ")).replaceAll(" ");
+    }
+
     /**
      * The words a reader sees in the content area. Besides scripts, styles, navigation and footers,
      * this drops back-links and breadcrumbs ("Go to programs search"), strips a section heading's

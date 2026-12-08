@@ -5,6 +5,12 @@ import finder.crawl.Program;
 import finder.sources.UniversitySource;
 
 import java.util.Map;
+import java.util.List;
+import java.nio.file.Path;
+import java.io.IOException;
+import finder.sources.CrawlContext;
+import finder.crawl.CrawlReport;
+import finder.crawl.CsvWriter;
 import java.util.regex.Pattern;
 
 /**
@@ -13,6 +19,25 @@ import java.util.regex.Pattern;
  * program pages directly from it.
  */
 public final class TorontoSource extends UniversitySource {
+    @Override
+    public int refreshPages(List<Program> programs, CrawlContext context, CrawlReport report) {
+        new TorontoCrawler().refresh(programs, context, report);
+        return 0; // This refresh updates page snapshots only.
+    }
+
+    @Override
+    public void saveCatalog(List<Program> programs, Path csv) throws IOException {
+        // Keep the original Toronto schema when discovery appends a new program.
+        List<String> columns = new java.util.ArrayList<>(Columns.LISTING);
+        columns.addAll(Columns.DETAIL);
+        CsvWriter.save(programs, csv, columns);
+    }
+
+    @Override
+    public String crawlerDescription() {
+        return "HTTP discovery; Toronto refresh groups shared URLs and uses the shared HTML parser";
+    }
+
     @Override public String id() { return "toronto"; }
     @Override public String name() { return "University of Toronto"; }
     @Override public String shortName() { return "U of T"; }

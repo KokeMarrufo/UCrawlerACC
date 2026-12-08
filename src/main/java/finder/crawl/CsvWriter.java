@@ -19,6 +19,10 @@ public class CsvWriter {
     }
 
     public static void save(List<Program> programs, Path path) throws IOException {
+        save(programs, path, Columns.all());
+    }
+
+    public static void save(List<Program> programs, Path path, List<String> columns) throws IOException {
         if (programs == null || programs.isEmpty()) {
             throw new IOException("Refusing to write an empty catalog to " + path
                     + ". The previous file is kept.");
@@ -26,12 +30,17 @@ public class CsvWriter {
         StringBuilder out = new StringBuilder();
         // BOM so Excel reads the file as UTF-8 (accents, en dashes, etc.)
         out.append('\uFEFF');
-        out.append(toCsvLine(Columns.all())).append('\n');
+        out.append(toCsvLine(columns)).append('\n');
         for (Program p : programs) {
-            List<String> row = new ArrayList<>(List.of(
-                    p.getSpecialization(), p.getName(), p.getFaculty(), p.getUrl()));
-            for (String column : Columns.stored()) {
-                row.add(p.getDetail(column));
+            List<String> row = new ArrayList<>();
+            for (String column : columns) {
+                row.add(switch (column) {
+                    case Columns.SPECIALIZATION -> p.getSpecialization();
+                    case Columns.PROGRAM_NAME -> p.getName();
+                    case Columns.FACULTY -> p.getFaculty();
+                    case Columns.URL -> p.getUrl();
+                    default -> p.getDetail(column);
+                });
             }
             out.append(toCsvLine(row)).append('\n');
         }

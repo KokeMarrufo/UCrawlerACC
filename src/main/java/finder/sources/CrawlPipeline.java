@@ -3,7 +3,6 @@ package finder.sources;
 import finder.crawl.CatalogLoader;
 import finder.crawl.Columns;
 import finder.crawl.CrawlReport;
-import finder.crawl.CsvWriter;
 import finder.crawl.PageFetcher;
 import finder.crawl.PageStore;
 import finder.crawl.Program;
@@ -70,7 +69,7 @@ public final class CrawlPipeline {
             changed = programs.size() > before || merged.filledFields() > 0;
         }
 
-        int scraped = refreshPages(source, programs, context, report);
+        int scraped = source.refreshPages(programs, context, report);
         if (scraped > 0) {
             context.log().accept(source.shortName() + ": "
                     + CrawlReport.count(scraped, "empty field", "empty fields") + " filled in from the refreshed pages");
@@ -95,7 +94,7 @@ public final class CrawlPipeline {
 
         if (changed) {
             try {
-                CsvWriter.save(programs, csv);
+                source.saveCatalog(programs, csv);
             } catch (IOException ex) {
                 report.failure(csv.toString(), "could not save the catalog: " + ex.getMessage());
             }
@@ -123,13 +122,15 @@ public final class CrawlPipeline {
      * </ul>
      */
     public static Merge merge(List<Program> cached, List<Program> discovered, Map<String, String> aliases) {
-        Map<String, Program> byUrl = new LinkedHashMap<>();
-        Map<String, Program> byAlias = new LinkedHashMap<>();
+        // A shared source URL may represent multiple distinct cached degrees.
+        List<Program> programs = new ArrayList<>(cached);
+        Map<String, List<Program>> matches = new LinkedHashMap<>();
         for (Program program : cached) {
-            byUrl.putIfAbsent(key(program.getUrl()), program);
+            String url = key(program.getUrl());
+            matches.computeIfAbsent(url, ignored -> new ArrayList<>()).add(program);
             String alias = aliases == null ? null : aliases.get(program.getId());
-            if (alias != null && !alias.isBlank()) {
-                byAlias.putIfAbsent(key(alias), program);
+            if (alias != null && !alias.isBlank() && !key(alias).equals(url)) {
+                matches.computeIfAbsent(key(alias), ignored -> new ArrayList<>()).add(program);
             }
         }
         int filled = 0;
@@ -139,15 +140,24 @@ public final class CrawlPipeline {
                     continue;
                 }
                 String key = key(program.getUrl());
-                Program existing = byUrl.containsKey(key) ? byUrl.get(key) : byAlias.get(key);
-                if (existing == null) {
-                    byUrl.put(key, program);
+                List<Program> candidates = matches.get(key);
+                if (candidates == null) {
+                    matches.put(key, List.of(program));
+                    programs.add(program);
+                } else if (candidates.size() == 1) {
+                    filled += fillBlanks(candidates.get(0), program);
                 } else {
-                    filled += fillBlanks(existing, program);
+                    // A shared URL alone cannot identify the degree these fields belong to.
+                    for (Program candidate : candidates) {
+                        if (!program.getId().isBlank() && program.getId().equals(candidate.getId())) {
+                            filled += fillBlanks(candidate, program);
+                            break;
+                        }
+                    }
                 }
             }
         }
-        return new Merge(new ArrayList<>(byUrl.values()), filled);
+        return new Merge(programs, filled);
     }
 
     /** Copies each field the cached row has left empty from the scraped row; returns how many. */
@@ -200,7 +210,7 @@ public final class CrawlPipeline {
      * catalog row has left empty are filled from it, as on discovery; nothing is overwritten.
      * Pages already read during this run's discovery are only saved. Returns the fields filled.
      */
-    private static int refreshPages(UniversitySource source, List<Program> programs, CrawlContext context, CrawlReport report) {
+    static int refreshPages(UniversitySource source, List<Program> programs, CrawlContext context, CrawlReport report) {
         FileTime runStarted = FileTime.from(report.started());
         int fetched = 0;
         int result = 0;

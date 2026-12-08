@@ -24,15 +24,19 @@ Only UBC's program pages carry tuition. Every Alberta crawl, refresh or discover
 
 ## HTML parser
 
-**How do you parse HTML without a library?**
-`HtmlParser` uses regular expressions in stages. Remove comments and `<head>`; start at `<main>` or the skip-link target when the page has one; remove `script`, `style`, `noscript`, `svg`, `template`, `iframe`, `nav` and `footer` blocks; turn block tags into spaces; strip the remaining tags; decode entities. The attribute pattern `(?:[^>"']|"[^"]*"|'[^']*')*` respects quotes, so a `>` inside an attribute (Windsor's Alpine.js handlers) doesn't end the tag. Meta values are read attribute by attribute, so `content="Master's degree"` keeps its apostrophe.
+**How do the shared parser and Toronto parser work together?**
+`TorontoParser` uses the shared HtmlParser during refresh. Peng’s Toronto adapter selects the main content and overview section and rejects unusable pages. The shared `PageStore` and `HtmlParser` then save and load the result.
+
+`HtmlParser` itself uses regular expressions in stages. Remove comments and `<head>`; start at `<main>` or the skip-link target when the page has one; remove `script`, `style`, `noscript`, `svg`, `template`, `iframe`, `nav` and `footer` blocks; turn block tags into spaces; strip the remaining tags; decode entities. The attribute pattern `(?:[^>"']|"[^"]*"|'[^']*')*` respects quotes, so a `>` inside an attribute (Windsor's Alpine.js handlers) doesn't end the tag. Meta values are read attribute by attribute, so `content="Master's degree"` keeps its apostrophe.
 
 **What is not content?** Besides navigation blocks: "Go to programs search" / "Back to …" links and breadcrumb lists (UBC), a heading that repeats the page title as a prefix ("Civil and Mineral Engineering: Introduction" on Toronto's pages becomes "Introduction"), a block identical to the one before it, and an enrolment/admissions statistics section ("Enrolment, Duration & Other Stats" on 52 UBC pages), up to the next heading of the same level, so its template words ("data", "enrolment") do not make every UBC page match. `PageStore` also removes nested `<html>`/`<body>` documents that some saved UBC pages contained. Each pass is one regex scan of the page, so parsing stays O(page length).
 
 ## Inverted index and frequency count
 
+Peng is responsible for inverted indexing and frequency counting. The existing `HashMap<word, LinkedHashMap<docId, Posting>>` implementation is retained. Result cards and `SearchService.frequency` both count whole-word occurrences with Meng Wang’s shared Boyer–Moore matcher on the page text from Corpus. High-frequency topics retain the existing HashMap and binary heap. The current corpus has saved text for all 408 records; historical timing figures below describe the earlier team baseline.
+
 **What exactly is stored?**
-`InvertedIndex` is `HashMap<word, LinkedHashMap<docId, Posting>>`, and each `Posting` holds a sorted `int[]` of positions. A query reads only its own words' posting lists. The frequency of a word on one URL (`FrequencyCount`) is the length of one position array: two hash lookups, then O(1). An unknown URL is an error; a known URL without the word is zero.
+`InvertedIndex` is `HashMap<word, LinkedHashMap<docId, Posting>>`, and each `Posting` holds a sorted `int[]` of positions. A query reads only its own words' posting lists. The posting length gives a reference count. For the visible page count, `FrequencyCount` reads the text from Corpus, normalizes the page once for all query terms, and calls the shared Boyer–Moore matcher. An unknown URL is an error; a known URL without the word is zero.
 
 **What do the positions buy you?**
 Phrase matching. `phraseCount` checks, for every position p of the first word, whether the i-th word occurs at p + i, by binary search in its sorted array. That gives the phrase hits used in ranking, the "as a phrase" chip, and the completion ranking: *machine learning* beats *machine least* because "learning" follows "machine" far more often across the pages (`phraseTotal`).
