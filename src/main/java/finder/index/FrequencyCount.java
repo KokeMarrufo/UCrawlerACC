@@ -27,12 +27,13 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>{@link #count} (the program page's word counter) uses {@link BoyerMoore} (Peng) over the
  *       page's normalized words;</li>
- *   <li>{@link #counts}, {@link #phraseCount} and {@link #match} (the per-word counts used for
- *       ranking and shown on result cards) use {@link Kmp} (Knuth–Morris–Pratt, Simran), matching
- *       whole words in O(n + m) over a page normalized once and then cached.</li>
+ *   <li>{@link #counts}, {@link #phraseCount} and {@link #match} (the per-word counts shown on the
+ *       displayed result cards) use {@link Kmp} (Knuth–Morris–Pratt, Simran), matching whole words
+ *       in O(n + m) over a page normalized once, when it is first displayed, and then cached.</li>
  * </ul>
- * Without page text the counts fall back to the inverted index; both give the same number for a
- * single word.
+ * Page ranking does not scan pages: it reads its counts from the inverted index, which gives the
+ * same numbers (checked on every bundled page in {@code KmpTest}) in microseconds. Without page
+ * text the counts here fall back to the index too.
  */
 public final class FrequencyCount {
     /**
@@ -142,8 +143,8 @@ public final class FrequencyCount {
     }
 
     /**
-     * Everything page ranking needs from one page, found with KMP over the page text: how often each
-     * query word occurs and how often the whole query occurs as a phrase.
+     * How often each query word occurs on one page and how often the whole query occurs as a
+     * phrase, both found with KMP over the page text.
      */
     public PageMatch match(List<String> terms, List<String> phrase, String docId) {
         Map<String, Integer> termCounts = counts(terms, docId);

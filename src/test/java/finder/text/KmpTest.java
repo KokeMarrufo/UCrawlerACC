@@ -115,7 +115,7 @@ class KmpTest {
     }
 
     @Test
-    void searchRanksBundledPagesByKmpCounts() {
+    void displayedCardCountsAreKmpAndAgreeWithTheIndexRanking() {
         Corpus corpus = Corpus.load(Path.of("data"));
         SearchService search = new SearchService(corpus, new SearchFrequency(null));
         for (String query : List.of("data science", "machine learning", "civil engineering", "nursing")) {
