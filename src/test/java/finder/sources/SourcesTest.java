@@ -57,11 +57,20 @@ class SourcesTest {
     }
 
     @Test
-    void javascriptListingsAreNotCrawledButReported() {
-        CrawlReport report = new CrawlReport("Alberta");
-        UniversitySource alberta = SourceRegistry.byId("alberta");
-        assertFalse(alberta.listingIsCrawlable());
-        assertTrue(alberta.discover(new CrawlContext(Path.of("."), Path.of("."), url -> null, true, 5, 0, null, null), report).isEmpty());
+    void javascriptListingsAreFlaggedSoThePlainHttpCrawlIsNotUsedOnThem() {
+        assertFalse(SourceRegistry.byId("alberta").listingIsCrawlable());
+        CrawlReport report = new CrawlReport("Test");
+        UniversitySource plain = new UniversitySource() {
+            @Override public String id() { return "test"; }
+            @Override public String name() { return "Test"; }
+            @Override public String shortName() { return "Test"; }
+            @Override public String location() { return ""; }
+            @Override public String listingUrl() { return "https://x.ca/"; }
+            @Override public java.util.regex.Pattern programLinkPattern() { return java.util.regex.Pattern.compile("x"); }
+            @Override public String idPrefix() { return "TS"; }
+            @Override public boolean listingIsCrawlable() { return false; }
+        };
+        assertTrue(plain.discover(new CrawlContext(Path.of("."), Path.of("."), url -> null, true, 5, 0, null, null), report).isEmpty());
         assertTrue(report.notes().get(0).contains("JavaScript"));
     }
 

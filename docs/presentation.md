@@ -102,7 +102,7 @@
 
 *Start a Windsor refresh (45 pages, about 30 seconds) and show the progress line; it keeps running in the background while you talk.*
 
-"Alberta and McGill build their listings with JavaScript, so we refresh their known pages. UBC's listing needs a browser: our Selenium crawler drives Chrome through its filters, and the desk shows which method the last run used."
+"McGill builds its listing with JavaScript, so we refresh its known pages. UBC's and Alberta's listings need a browser: our Selenium crawlers drive Chrome through their filters, and the desk shows which method the last run used."
 
 ### 7:45 – 8:30 · Quality and close — `[[speaker 1]]`
 
