@@ -36,8 +36,6 @@ public final class PatternFinder {
             "(?i)(?:deadline|apply by|applications?\\s+(?:are\\s+)?due|due date)[^.;]{0,90}?(?-i:" + DATE.pattern() + ")");
     public static final Pattern MONEY = Pattern.compile(
             "(?:CA)?\\$\\s?\\d{1,3}(?:,\\d{3})+(?:\\.\\d{2})?|(?:CA)?\\$\\s?\\d{2,6}(?:\\.\\d{2})?");
-    public static final Pattern EMAIL = Pattern.compile(
-            "\\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,24}\\b");
     public static final Pattern PHONE = Pattern.compile(
             "(?<![\\d-])(?:\\+?1[ .-]?)?\\(?[2-9]\\d{2}\\)?[ .-]\\d{3}[ .-]\\d{4}(?:\\s*(?:ext\\.?|x)\\s*\\d{1,5})?(?![\\d-])");
     public static final Pattern URL = Pattern.compile("https?://[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(?:/[^\\s<>\"'),]*)?");
@@ -50,6 +48,9 @@ public final class PatternFinder {
     public static final Pattern LANGUAGE_TEST = Pattern.compile(
             "(?i)\\b(IELTS|TOEFL(?:\\s*iBT)?)\\b[^.;\\d]{0,40}?(\\d{1,3}(?:\\.\\d)?)");
 
+    /** Most emails listed for one page. */
+    public static final int MAX_EMAILS = 5;
+
     private PatternFinder() {}
 
     // ---------------------------------------------------------------- facts
@@ -60,7 +61,7 @@ public final class PatternFinder {
                 deadlines(source),
                 inContext(DATE, source, 8, true),
                 inContext(MONEY, source, 8, false),
-                distinct(EMAIL, source, 5),
+                EmailExtractor.merge(EmailExtractor.addresses(source), List.of(), MAX_EMAILS),
                 distinct(PHONE, source, 5),
                 links(source, 6),
                 requirements(source));
@@ -364,6 +365,15 @@ public final class PatternFinder {
             List<String> phones,
             List<String> urls,
             List<String> requirements) {
+
+        /** These facts with {@code more} emails added after the ones found in the text (each once). */
+        public Facts withEmails(List<String> more) {
+            if (more == null || more.isEmpty()) {
+                return this;
+            }
+            return new Facts(deadlines, dates, amounts, EmailExtractor.merge(emails, more, MAX_EMAILS), phones, urls,
+                    requirements);
+        }
 
         public boolean isEmpty() {
             return deadlines.isEmpty() && dates.isEmpty() && amounts.isEmpty() && emails.isEmpty()

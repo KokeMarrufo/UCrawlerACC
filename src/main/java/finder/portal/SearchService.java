@@ -392,6 +392,10 @@ public final class SearchService {
         Map<String, Integer> facetsCount = new HashMap<>();
         Map<String, KeywordRanker.Signals> filtered = new HashMap<>();
         java.util.Set<String> complete = new java.util.HashSet<>();
+        // Page ranking reads every signal from the inverted index (posting lengths and word
+        // positions), which costs microseconds per candidate. The string searches run only on the
+        // results displayed on this page: KMP (Simran) counts each word for the card, Boyer–Moore
+        // (Meng) counts the phrase. Both agree with the index (KmpTest, BoyerMooreTest).
         for (Map.Entry<String, Integer> entry : all.entrySet()) {
             Program program = current.corpus().programById(entry.getKey());
             if (program == null || (evaluation != null && !fitById.containsKey(entry.getKey()))) {
@@ -404,7 +408,6 @@ public final class SearchService {
                     matched++;
                 }
             }
-            // Use the positional inverted index for efficient phrase ranking.
             int phraseHits = current.corpus().index().phraseCount(phrase, entry.getKey());
             if (matched == terms.size() || phraseHits > 0) {
                 complete.add(entry.getKey());

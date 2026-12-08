@@ -158,36 +158,9 @@ public final class StatementOverlap {
         return finder.rank.MergeSort.sort(kept, java.util.Comparator.comparingInt(Run::startA));
     }
 
-    /** Knuth–Morris–Pratt over words: every start index of {@code pattern} in {@code text}. */
+    /** Knuth–Morris–Pratt over words ({@link Kmp#findAll(List, List)}): every start index of {@code pattern}. */
     public static List<Integer> findAll(List<String> text, List<String> pattern) {
-        List<Integer> out = new ArrayList<>();
-        int p = pattern.size();
-        if (p == 0 || p > text.size()) {
-            return out;
-        }
-        int[] failure = new int[p];
-        for (int i = 1, k = 0; i < p; i++) {
-            while (k > 0 && !pattern.get(i).equals(pattern.get(k))) {
-                k = failure[k - 1];
-            }
-            if (pattern.get(i).equals(pattern.get(k))) {
-                k++;
-            }
-            failure[i] = k;
-        }
-        for (int i = 0, k = 0; i < text.size(); i++) {
-            while (k > 0 && !text.get(i).equals(pattern.get(k))) {
-                k = failure[k - 1];
-            }
-            if (text.get(i).equals(pattern.get(k))) {
-                k++;
-            }
-            if (k == p) {
-                out.add(i - p + 1);
-                k = failure[k - 1];
-            }
-        }
-        return out;
+        return Kmp.findAll(text, pattern);
     }
 
     /**

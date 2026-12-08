@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import finder.match.ProgramComparison;
+
 import static finder.portal.Views.*;
 import static finder.portal.Web.encode;
 import static finder.portal.Web.escape;
@@ -28,7 +30,8 @@ final class SearchPage {
 
     record Model(SearchService.Result result, String q, String uni, SearchService.Sort sort,
                  Map<String, String> filters, Map<String, String> filterErrors, List<Corpus.UniversityStats> stats,
-                 List<String> recent, List<SearchFrequency.Entry> trending, int totalSearches) {}
+                 List<String> recent, List<SearchFrequency.Entry> trending, int totalSearches,
+                 List<String> comparePicks, boolean compareInternational, ProgramComparison.Result comparison) {}
 
     /** The "Fits my budget" parameters, in URL order. */
     static final List<String> FILTERS = List.of("maxTuition", "residency", "level", "format", "delivery", "openOnly");
@@ -251,9 +254,29 @@ final class SearchPage {
         int rank = (r.page() - 1) * SearchService.PAGE_SIZE;
         for (SearchService.Hit hit : r.hits()) {
             rank++;
-            out.append(resultCard(hit, rank, m.q(), maxFrequency));
+            out.append(resultCard(hit, rank, m.q(), maxFrequency, m.comparePicks().contains(hit.program().getId())));
         }
         out.append("</ol>");
+        // Side-by-side comparison: each card's "Compare" box belongs to this form (no nested forms). It
+        // comes after the list so it stays pinned to the bottom of the window while scrolling; app.js
+        // keeps picks across pages and searches. Submitting reloads these same results with the picks,
+        // and the comparison opens as a panel under the tray: no separate page.
+        String here = base + (m.uni().isEmpty() ? "" : "&uni=" + encode(m.uni())) + (r.page() > 1 ? "&page=" + r.page() : "");
+        out.append("<form id=\"compareform\" class=\"comparetray\" method=\"get\" action=\"/app#compare\" data-max=\"")
+                .append(ProgramComparison.MAX_PROGRAMS).append("\">");
+        hidden(out, "q", m.q());
+        hidden(out, "uni", m.uni());
+        hidden(out, "sort", sortParam(m.sort()).replace("&sort=", ""));
+        m.filters().forEach((name, value) -> hidden(out, name, value));
+        hidden(out, "page", r.page() > 1 ? String.valueOf(r.page()) : "");
+        out.append("<span class=\"traytext\">Tick <b>Compare</b> on 2 to ").append(ProgramComparison.MAX_PROGRAMS)
+                .append(" programs to see them side by side.</span><span class=\"traypicks\"></span>")
+                .append("<button type=\"submit\" class=\"btn primary\">Compare selected</button></form>");
+        if (m.comparison() != null) {
+            out.append(ComparePanel.render(new ComparePanel.Model(m.comparison(), m.comparePicks(),
+                    m.compareInternational(), m.q(), null, here,
+                    (ids, international) -> here + ComparePanel.params(ids, international) + "#compare")));
+        }
         if (r.pages() > 1) {
             out.append("<nav class=\"pager\" aria-label=\"Pages\">");
             String pageBase = base + (m.uni().isEmpty() ? "" : "&uni=" + encode(m.uni()));
@@ -321,13 +344,30 @@ final class SearchPage {
         return out.toString();
     }
 
-    private static String resultCard(SearchService.Hit hit, int rank, String q, int maxFrequency) {
+    /** A hidden form field, left out when empty. */
+    private static void hidden(StringBuilder out, String name, String value) {
+        if (value != null && !value.isEmpty()) {
+            out.append("<input type=\"hidden\" name=\"").append(escape(name)).append("\" value=\"").append(escape(value))
+                    .append("\">");
+        }
+    }
+
+    private static String universityShort(String id) {
+        var source = finder.sources.SourceRegistry.byId(id);
+        return source == null ? id : source.shortName();
+    }
+
+    private static String resultCard(SearchService.Hit hit, int rank, String q, int maxFrequency, boolean picked) {
         Program program = hit.program();
         ProgramProfile profile = hit.profile();
         StringBuilder out = new StringBuilder("<li class=\"result card\"><div class=\"result-rank\">").append(rank)
                 .append("</div><div class=\"result-body\"><div class=\"result-top\"><span class=\"uni-badge u-")
                 .append(escape(program.getUniversityId())).append("\">").append(escape(hit.universityName()))
                 .append("</span>");
+        out.append("<label class=\"pick\"><input type=\"checkbox\" name=\"").append(ComparePanel.IDS)
+                .append("\" form=\"compareform\" value=\"").append(escape(program.getId())).append("\" data-name=\"")
+                .append(escape(universityShort(program.getUniversityId()) + " · " + program.getName())).append('"')
+                .append(picked ? " checked" : "").append("> Compare</label>");
         if (profile != null) {
             out.append("<span class=\"tag\">").append(escape(profile.level().label())).append("</span>");
             if (profile.format() != ProgramProfile.Format.UNKNOWN) {

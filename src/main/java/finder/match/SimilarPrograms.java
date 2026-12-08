@@ -116,6 +116,21 @@ public final class SimilarPrograms {
         return buildNanos;
     }
 
+    /**
+     * How alike two given programs are, scored the same way as {@link #similarTo} (page and name
+     * cosines combined) but for any pair, same university included; null when either is unknown.
+     */
+    public Match compare(String a, String b) {
+        if (a == null || b == null || !documents.containsKey(a) || !documents.containsKey(b)) {
+            return null;
+        }
+        double page = cosine(vectors.get(a), norms.get(a), vectors.get(b), norms.get(b));
+        double name = cosine(nameVectors.get(a), nameNorms.get(a), nameVectors.get(b), nameNorms.get(b));
+        SearchDocument other = documents.get(b);
+        return new Match(b, other.universityId(), other.name(), (1 - NAME_WEIGHT) * page + NAME_WEIGHT * name,
+                page, name, sharedTopics(a, b, 5));
+    }
+
     /** The closest programs at the other universities, best first; empty for an unknown page. */
     public List<Match> similarTo(String docId) {
         if (docId == null || !documents.containsKey(docId)) {
