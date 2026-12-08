@@ -10,4 +10,4 @@ Peng is responsible for Toronto crawling and parsing, frequency counting and inv
 
 The integration test confirms computer ×7 on both the Toronto Computer Science result card and detail page.
 
-Slide 3 shows how FrequencyCount calls BoyerMoore and distinguishes the shared index from the displayed count. The report and speaker notes use the same file names and roles. With the shared matcher, all 257 tests passed, including checks for the count on both the result card and detail page.
+Slide 3 explains the shared inverted index. Slide 4 shows how FrequencyCount reads from Corpus and calls Meng Wang’s BoyerMoore matcher. Slides 5 and 6 cover validation and the live demonstration. The report and speaker notes use the same file names and roles. With the shared matcher, all 257 tests passed, including checks for the count on both the result card and detail page.
