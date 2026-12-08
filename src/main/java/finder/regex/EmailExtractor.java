@@ -28,13 +28,14 @@ import java.util.regex.Pattern;
  * order they first appear, ignoring case; the domain is shown in lower case.
  */
 public final class EmailExtractor {
-    /** Name part: letters, digits and . _ % + - (RFC 5321 allows 64 characters). */
-    private static final String LOCAL = "[A-Za-z0-9._%+-]{1,64}";
-    private static final String LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
+    // The same address pieces as the forms' email field (FieldValidator.EMAIL), so an address found
+    // on a page and one an alumnus may type follow one definition.
+    private static final String LOCAL = FieldValidator.EMAIL_LOCAL;
+    private static final String LABEL = FieldValidator.EMAIL_LABEL;
 
     /** {@code name@sub.domain.ca} */
     static final Pattern PLAIN = Pattern.compile(
-            "(?<![A-Za-z0-9._%+-])(" + LOCAL + ")@((?:" + LABEL + "\\.)+[A-Za-z]{2,24})(?![A-Za-z0-9-])");
+            "(?<![A-Za-z0-9._%+-])(" + LOCAL + ")@((?:" + LABEL + "\\.)+" + FieldValidator.EMAIL_TLD + ")(?![A-Za-z0-9-])");
 
     /** {@code name [at] domain [dot] ca}: the at and every dot written as a bracketed word. */
     static final Pattern OBFUSCATED = Pattern.compile(

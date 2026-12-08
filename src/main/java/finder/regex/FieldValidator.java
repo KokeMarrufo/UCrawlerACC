@@ -25,7 +25,14 @@ import java.util.regex.Pattern;
  */
 public final class FieldValidator {
     // ---- user input ----
-    public static final String EMAIL = "^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\\.[A-Za-z]{2,24}$";
+    /** Name part of an email: letters, digits and . _ % + - (RFC 5321 allows 64 characters). */
+    public static final String EMAIL_LOCAL = "[A-Za-z0-9._%+-]{1,64}";
+    /** One domain label: letters, digits and inner hyphens, at most 63 characters. */
+    public static final String EMAIL_LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
+    /** Top-level domain: letters only. */
+    public static final String EMAIL_TLD = "[A-Za-z]{2,24}";
+    /** A whole email address. {@link EmailExtractor} finds addresses in page text with the same pieces. */
+    public static final String EMAIL = "^" + EMAIL_LOCAL + "@" + EMAIL_LABEL + "(?:\\." + EMAIL_LABEL + ")*\\." + EMAIL_TLD + "$";
     /** North American number with a Canadian-style area code: 519-253-3000, (519) 253 3000, +1 519.253.3000. */
     public static final String PHONE = "^(?:\\+?1[ .-]?)?\\(?([2-9]\\d{2})\\)?[ .-]?([2-9]\\d{2})[ .-]?(\\d{4})$";
     public static final String USERNAME = "^[A-Za-z][A-Za-z0-9._-]{2,31}$";

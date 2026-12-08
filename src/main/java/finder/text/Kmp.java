@@ -4,8 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Knuth–Morris–Pratt string matching, used to count how often a searched word or phrase occurs on
- * a program page.
+ * Knuth–Morris–Pratt matching, the one implementation in the project: it counts how often a
+ * searched word or phrase occurs on a program page (over characters), and {@link StatementOverlap}
+ * uses the same code over word tokens to highlight copied passages.
  *
  * <p>The prefix table ({@code lps[i]} = length of the longest proper prefix of
  * {@code pattern[0..i]} that is also a suffix of it) is built in O(m). The scan then walks the
@@ -20,15 +21,54 @@ import java.util.List;
 public final class Kmp {
     private Kmp() {}
 
+    /**
+     * Equality of two positions, so one implementation serves characters of a string and items of a
+     * list (the word tokens {@link StatementOverlap} matches) without boxing every character.
+     */
+    @FunctionalInterface
+    private interface Same {
+        boolean at(int a, int b);
+    }
+
     /** The KMP prefix (failure) table of {@code pattern}. */
     public static int[] prefixTable(String pattern) {
-        int m = pattern.length();
+        return prefixTable(pattern.length(), (i, k) -> pattern.charAt(i) == pattern.charAt(k));
+    }
+
+    /** The KMP prefix (failure) table of a sequence of items, compared with {@code equals}. */
+    public static <T> int[] prefixTable(List<T> pattern) {
+        return prefixTable(pattern.size(), (i, k) -> pattern.get(i).equals(pattern.get(k)));
+    }
+
+    /** Start index of every occurrence of {@code pattern} in {@code text}, overlapping ones included. */
+    public static List<Integer> findAll(String text, String pattern) {
+        if (text == null || pattern == null) {
+            return new ArrayList<>();
+        }
+        return findAll(text.length(), pattern.length(), (i, k) -> pattern.charAt(i) == pattern.charAt(k),
+                (i, k) -> text.charAt(i) == pattern.charAt(k));
+    }
+
+    /**
+     * Start index of every occurrence of {@code pattern} in {@code text}, for any item type (words,
+     * tokens…) compared with {@code equals}; overlapping occurrences included.
+     */
+    public static <T> List<Integer> findAll(List<T> text, List<T> pattern) {
+        if (text == null || pattern == null) {
+            return new ArrayList<>();
+        }
+        return findAll(text.size(), pattern.size(), (i, k) -> pattern.get(i).equals(pattern.get(k)),
+                (i, k) -> text.get(i).equals(pattern.get(k)));
+    }
+
+    /** {@code lps[i]}: length of the longest proper prefix of {@code pattern[0..i]} that is also its suffix. */
+    private static int[] prefixTable(int m, Same pattern) {
         int[] lps = new int[m];
         for (int i = 1, k = 0; i < m; i++) {
-            while (k > 0 && pattern.charAt(i) != pattern.charAt(k)) {
+            while (k > 0 && !pattern.at(i, k)) {
                 k = lps[k - 1];
             }
-            if (pattern.charAt(i) == pattern.charAt(k)) {
+            if (pattern.at(i, k)) {
                 k++;
             }
             lps[i] = k;
@@ -36,19 +76,18 @@ public final class Kmp {
         return lps;
     }
 
-    /** Start index of every occurrence of {@code pattern} in {@code text}, overlapping ones included. */
-    public static List<Integer> findAll(String text, String pattern) {
+    /** The scan: {@code textVsPattern.at(i, k)} says whether text[i] equals pattern[k]. */
+    private static List<Integer> findAll(int n, int m, Same pattern, Same textVsPattern) {
         List<Integer> out = new ArrayList<>();
-        if (text == null || pattern == null || pattern.isEmpty() || pattern.length() > text.length()) {
+        if (m == 0 || m > n) {
             return out;
         }
-        int[] lps = prefixTable(pattern);
-        int m = pattern.length();
-        for (int i = 0, k = 0; i < text.length(); i++) {
-            while (k > 0 && text.charAt(i) != pattern.charAt(k)) {
+        int[] lps = prefixTable(m, pattern);
+        for (int i = 0, k = 0; i < n; i++) {
+            while (k > 0 && !textVsPattern.at(i, k)) {
                 k = lps[k - 1];
             }
-            if (text.charAt(i) == pattern.charAt(k)) {
+            if (textVsPattern.at(i, k)) {
                 k++;
             }
             if (k == m) {

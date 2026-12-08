@@ -27,7 +27,9 @@ final class ProgramPage {
                  PatternFinder.Facts facts, List<FrequencyCount.WordCount> topWords,
                  ApplicationStore.Application existing, Map<String, String> form,
                  Map<String, String> errors, Map<String, Integer> termCounts, String backQuery, List<String> startTerms,
-                 LocalDate today, List<Similar> similar, List<String> topics) {}
+                 LocalDate today, List<Similar> similar, List<String> topics,
+                 List<String> comparePicks, boolean compareInternational,
+                 finder.match.ProgramComparison.Result comparison) {}
 
     /** A similar program at another university, with its university's name and whether it is closed. */
     record Similar(finder.match.SimilarPrograms.Match match, String universityName, boolean closed) {}
@@ -261,6 +263,11 @@ final class ProgramPage {
                 .append("by how rare the word is across all pages (words on most pages, and each university's page template, ")
                 .append("count for nothing). The percentage says how closely the two pages' weighted counts line up, blended with ")
                 .append("how alike the program names are; 100% would be the same page.\">how?</span></h2>");
+        if (m.comparison() != null) {
+            out.append(ComparePanel.render(new ComparePanel.Model(m.comparison(), m.comparePicks(), m.compareInternational(),
+                    m.backQuery(), m.program().getId(), selfUrl(m) + "#similar",
+                    (ids, international) -> compareLink(m, ids, international))));
+        }
         if (m.similar().isEmpty()) {
             return out.append("<p class=\"muted\">No program at the other four universities is close to this one.</p></section>")
                     .toString();
@@ -278,9 +285,8 @@ final class ProgramPage {
                     .append(Math.round(match.nameScore() * 100)).append("% alike\">").append(match.percent())
                     .append("% ").append(match.percent() >= 40 ? "close match" : "related").append("</span>")
                     .append(s.closed() ? " <span class=\"pill muted\">closed</span>" : "")
-                    .append(" <a class=\"small\" href=\"").append(escape("/compare?id=" + encode(m.program().getId())
-                            + "&id=" + encode(match.docId()) + (m.backQuery().isBlank() ? "" : "&q=" + encode(m.backQuery()))))
-                    .append("\">Compare side by side</a></div>");
+                    .append(" <a class=\"small\" href=\"").append(escape(compareLink(m, List.of(m.program().getId(),
+                            match.docId()), m.compareInternational()))).append("\">Compare side by side</a></div>");
             if (!match.sharedTopics().isEmpty()) {
                 out.append("<small>Both pages focus on ").append(escape(String.join(", ", match.sharedTopics())))
                         .append("</small>");
@@ -288,6 +294,17 @@ final class ProgramPage {
             out.append("</li>");
         }
         return out.append("</ul></section>").toString();
+    }
+
+    /** This program page, keeping the search it was opened from. */
+    private static String selfUrl(Model m) {
+        return "/program?id=" + encode(m.program().getId()) + (m.backQuery().isBlank() ? "" : "&q=" + encode(m.backQuery()));
+    }
+
+    /** This program page with {@code ids} compared inside "Same program at other universities". */
+    private static String compareLink(Model m, List<String> ids, boolean international) {
+        List<String> others = ids.stream().filter(id -> !id.equals(m.program().getId())).toList();
+        return selfUrl(m) + ComparePanel.params(others, international) + "#compare";
     }
 
     /** One line per fee label: "Application fee $120.75 · $168.25"; where it came from is in the tooltip. */

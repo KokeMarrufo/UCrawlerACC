@@ -2,6 +2,7 @@ package finder.portal;
 
 import finder.AppConfig;
 import finder.crawl.Program;
+import finder.match.ProgramComparison;
 import finder.match.ProgramFit;
 import finder.regex.FieldValidator;
 import finder.sources.SourceRegistry;
@@ -60,8 +61,13 @@ final class AlumniRoutes {
         String flash = "welcome".equals(c.param("flash")) ? "Welcome, " + user.firstName()
                 + ". Your alumni account is ready: search below, and open \u201cFits my budget\u201d to filter by tuition and deadline."
                 : null;
+        // "Compare selected" reloads these results with the picks; the comparison opens under the tray.
+        java.util.List<String> picks = result != null && result.ok() ? compareIds(c) : java.util.List.of();
+        boolean compareInternational = c.param(ComparePanel.RESIDENCY).isEmpty()
+                ? fit != null && fit.international() : "international".equals(c.param(ComparePanel.RESIDENCY));
         SearchPage.Model model = new SearchPage.Model(result, q, unknownUni ? "" : uni, sort, filters, parsed.errors(), search.corpus().stats(),
-                search.recent(user.username()), search.trending(8), search.searchFrequency().totalSearches());
+                search.recent(user.username()), search.trending(8), search.searchFrequency().totalSearches(),
+                picks, compareInternational, comparison(picks, compareInternational));
         String title = !q.isEmpty() ? q : result != null ? "Programs that fit" : "Search";
         Web.html(c.ex, 200, SearchPage.render(c.page(title, "search", flash, "ok"), model));
     }
@@ -101,37 +107,32 @@ final class AlumniRoutes {
             similar.add(new ProgramPage.Similar(match, corpus.universityName(match.universityId()),
                     profile != null && profile.closed(today)));
         }
+        // "Compare side by side" on a similar program opens the comparison inside that section.
+        java.util.List<String> others = submitted == null ? compareIds(c) : java.util.List.of();
+        others = others.stream().filter(other -> !other.equals(id)).toList();
+        java.util.List<String> picks = new java.util.ArrayList<>();
+        if (!others.isEmpty()) {
+            picks.add(id);
+            picks.addAll(others);
+        }
+        boolean compareInternational = "international".equals(c.param(ComparePanel.RESIDENCY));
         ProgramPage.Model model = new ProgramPage.Model(program, document, corpus.profile(id),
                 corpus.universityName(program.getUniversityId()), corpus.facts(id), search.topWords(id, 12),
                 existing, form, errors == null ? Map.of() : errors, termCounts, q,
-                FieldValidator.upcomingTerms(today, 6), today, similar, search.programTopics(id));
+                FieldValidator.upcomingTerms(today, 6), today, similar, search.programTopics(id),
+                picks, compareInternational, comparison(picks, compareInternational));
         Web.html(c.ex, errors == null || errors.isEmpty() ? 200 : 422,
                 ProgramPage.render(c.page(program.getName(), "search"), model));
     }
 
-    /** {@code /compare?id=A&id=B[&id=C…]}: the picked programs side by side. */
-    void comparePage(Ctx c) throws IOException {
-        AuthStore.User user = requireUser(c);
-        if (user == null) {
-            return;
-        }
-        java.util.List<String> ids = new java.util.ArrayList<>();
-        for (String id : Web.queryAll(c.ex, "id")) {
-            for (String piece : id.split(",")) {
-                if (!piece.isBlank() && !ids.contains(piece.trim())) {
-                    ids.add(piece.trim());
-                }
-            }
-        }
-        boolean international = "international".equals(c.param("residency"));
-        String q = c.param("q");
-        if (q.length() > SearchService.MAX_QUERY_LENGTH) {
-            q = "";
-        }
-        finder.match.ProgramComparison.Result result = finder.match.ProgramComparison.compare(
-                search.corpus(), ids, international, AppConfig.today());
-        ComparePage.Model model = new ComparePage.Model(result, ids, international, q);
-        Web.html(c.ex, result.ok() ? 200 : 400, ComparePage.render(c.page("Compare programs", "search"), model));
+    /** The programs ticked for a side-by-side comparison, from the {@code cmp} parameters. */
+    private static java.util.List<String> compareIds(Ctx c) {
+        return ComparePanel.ids(Web.queryAll(c.ex, ComparePanel.IDS));
+    }
+
+    /** The comparison of {@code ids}, or null when nothing was picked. */
+    private ProgramComparison.Result comparison(java.util.List<String> ids, boolean international) {
+        return ids.isEmpty() ? null : ProgramComparison.compare(search.corpus(), ids, international, AppConfig.today());
     }
 
     void apply(Ctx c) throws IOException {

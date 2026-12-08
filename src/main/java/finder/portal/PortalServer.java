@@ -236,7 +236,6 @@ public final class PortalServer {
             case "/app" -> { requireMethod(c, "GET"); alumni.searchPage(c); }
             case "/program" -> { requireMethod(c, "GET"); alumni.programPage(c, null, null); }
             case "/apply" -> { requireMethod(c, "POST"); alumni.apply(c); }
-            case "/compare" -> { requireMethod(c, "GET"); alumni.comparePage(c); }
             case "/match" -> { requireMethod(c, "GET"); alumni.matchPage(c); }
             case "/applications" -> { requireMethod(c, "GET"); alumni.applicationsPage(c); }
             case "/applications/withdraw" -> { requireMethod(c, "POST"); alumni.withdraw(c); }

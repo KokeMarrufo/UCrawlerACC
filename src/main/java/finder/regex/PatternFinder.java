@@ -36,8 +36,6 @@ public final class PatternFinder {
             "(?i)(?:deadline|apply by|applications?\\s+(?:are\\s+)?due|due date)[^.;]{0,90}?(?-i:" + DATE.pattern() + ")");
     public static final Pattern MONEY = Pattern.compile(
             "(?:CA)?\\$\\s?\\d{1,3}(?:,\\d{3})+(?:\\.\\d{2})?|(?:CA)?\\$\\s?\\d{2,6}(?:\\.\\d{2})?");
-    public static final Pattern EMAIL = Pattern.compile(
-            "\\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,24}\\b");
     public static final Pattern PHONE = Pattern.compile(
             "(?<![\\d-])(?:\\+?1[ .-]?)?\\(?[2-9]\\d{2}\\)?[ .-]\\d{3}[ .-]\\d{4}(?:\\s*(?:ext\\.?|x)\\s*\\d{1,5})?(?![\\d-])");
     public static final Pattern URL = Pattern.compile("https?://[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(?:/[^\\s<>\"'),]*)?");

@@ -374,7 +374,14 @@ details.flagged > summary { color: #8a1c1c; }
     .ranking-bar-row { grid-template-columns: minmax(65px, 90px) minmax(0, 1fr) 30px; gap: 8px; }
 }
 
-/* Side-by-side program comparison: the tray on the results page and the /compare table. */
+/* Side-by-side program comparison: the tray on the results page and the panel it opens
+   (under the tray, and inside "Same program at other universities" on a program page). */
+.sbspanel { margin-top: .2rem; }
+.sbspanel .sbsbody { padding: .2rem 1.1rem 1rem; border-top: 1px solid var(--line); }
+.sbspanel .sbsbody h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
+.similar .sbspanel { box-shadow: none; margin: .4rem 0 1rem; }
+/* The comparison table scrolls inside its panel instead of widening the program page's column. */
+.programgrid > .col-main { min-width: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .pick { margin-left: auto; display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; font-weight: 600; color: var(--ink-2); cursor: pointer; }
 .pick input { accent-color: var(--brand); width: 1rem; height: 1rem; }

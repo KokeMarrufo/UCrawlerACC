@@ -370,10 +370,19 @@
     var tray = form.querySelector(".traypicks");
     var text = form.querySelector(".traytext");
     var button = form.querySelector("button[type=submit]");
-    var boxes = Array.prototype.slice.call(document.querySelectorAll("input[form=compareform][name=id]"));
+    var boxes = Array.prototype.slice.call(document.querySelectorAll("input[form=compareform][name=cmp]"));
     var picks;
     try { picks = JSON.parse(sessionStorage.getItem(KEY) || "[]"); } catch (e) { picks = []; }
     if (!Array.isArray(picks)) picks = [];
+    // When a comparison is open under the tray, the tray shows exactly what it compares
+    // (after "Remove" or a shared link), not older picks.
+    var panel = document.getElementById("compare");
+    if (panel && panel.dataset.picks) {
+      try {
+        var shown = JSON.parse(panel.dataset.picks);
+        if (Array.isArray(shown) && shown.length) picks = shown;
+      } catch (e) { /* keep the stored picks */ }
+    }
 
     function save() {
       try { sessionStorage.setItem(KEY, JSON.stringify(picks)); } catch (e) { /* private mode */ }
@@ -400,7 +409,7 @@
         // A pick from another page has no box here: carry it in a hidden field.
         if (!boxes.some(function (b) { return b.value === p.id; })) {
           var hidden = document.createElement("input");
-          hidden.type = "hidden"; hidden.name = "id"; hidden.value = p.id;
+          hidden.type = "hidden"; hidden.name = "cmp"; hidden.value = p.id;
           hidden.setAttribute("data-carried", "");
           form.appendChild(hidden);
         }
@@ -431,7 +440,7 @@
         save(); render();
       });
     });
-    sync(); render();
+    save(); sync(); render();
   }
 
   document.addEventListener("DOMContentLoaded", function () {

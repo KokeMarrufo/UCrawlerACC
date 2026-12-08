@@ -350,7 +350,8 @@ class PortalFlowTest {
         pages.add(new Browser(server).get("/?tab=signup").body());
         for (String path : List.of("/app", "/app?q=enginering", "/app?q=zzzqqq", "/program?id=" + programId + "&q=data",
                 "/app?sort=fit&maxTuition=20000&openOnly=on", "/app?q=data&sort=fit&level=master", "/applications",
-                "/compare?id=MG065B4ACD2D&id=UWDC8D2C9246")) {
+                "/app?q=civil+engineering&cmp=MG065B4ACD2D&cmp=UWDC8D2C9246",
+                "/program?id=MG065B4ACD2D&cmp=UWDC8D2C9246")) {
             pages.add(alumni.get(path).body());
         }
         DemoApplications.seed(server.applications(), server.search().corpus(), java.time.LocalDate.now());
@@ -373,35 +374,53 @@ class PortalFlowTest {
     void alumniCompareProgramsSideBySide() throws Exception {
         PortalServer server = portal();
         Browser alumni = new Browser(server);
-        assertEquals(303, alumni.get("/compare?id=MG065B4ACD2D&id=UWDC8D2C9246").statusCode(), "signed-out users go to sign in");
         alumni.signIn("alumni", "Alumni#2026");
 
-        // Every result card can be picked for the comparison.
-        String results = alumni.get("/app?q=civil+engineering").body();
-        assertTrue(results.contains("action=\"/compare\""), "results page has the compare tray");
-        assertTrue(results.contains("name=\"id\" form=\"compareform\" value=\""), "cards have a Compare box");
+        // There is no separate comparison page: it opens inside the results page and the program page.
+        assertEquals(404, alumni.get("/compare?id=MG065B4ACD2D&id=UWDC8D2C9246").statusCode(), "no /compare page");
 
-        HttpResponse<String> page = alumni.get("/compare?id=MG065B4ACD2D&id=UWDC8D2C9246&id=MGD54130A4CE&q=civil+engineering");
+        // Every result card can be picked; the tray reloads the same results with the picks.
+        String results = alumni.get("/app?q=civil+engineering").body();
+        assertTrue(results.contains("id=\"compareform\" class=\"comparetray\" method=\"get\" action=\"/app#compare\""),
+                "results page has the compare tray, submitting to itself");
+        assertTrue(results.contains("name=\"cmp\" form=\"compareform\" value=\""), "cards have a Compare box");
+        assertFalse(results.contains("id=\"compare\""), "no comparison until programs are picked");
+
+        HttpResponse<String> page = alumni.get(
+                "/app?q=civil+engineering&cmp=MG065B4ACD2D&cmp=UWDC8D2C9246&cmp=MGD54130A4CE");
         assertEquals(200, page.statusCode());
         String html = page.body();
+        assertTrue(html.indexOf("id=\"compareform\"") < html.indexOf("id=\"compare\""), "the panel opens under the tray");
+        assertTrue(html.contains("<details class=\"fitpanel card sbspanel\" id=\"compare\" open"), "expandable panel");
         for (String expected : List.of("Compare programs", "Civil Engineering (PhD, MASc",
                 "Civil Engineering (M.Sc., Thesis)", "Degree type", "Department / faculty", "Description", "Keywords",
-                "What they have in common", "Where they differ", "% alike", "Back to results for")) {
-            assertTrue(html.contains(expected), "compare page shows " + expected);
+                "What they have in common", "Where they differ", "% alike", "Close comparison")) {
+            assertTrue(html.contains(expected), "comparison shows " + expected);
         }
         assertTrue(html.contains("class=\"same\"") || html.contains("class=\"diff\""));
-        // Removing one of three keeps the other two; the residency switch keeps the picks.
-        assertTrue(html.contains("/compare?id=UWDC8D2C9246&amp;id=MGD54130A4CE&amp;q=civil+engineering"), "remove link");
-        assertTrue(html.contains("residency=international"), "residency switch");
+        assertTrue(html.contains("value=\"MG065B4ACD2D\" data-name=") && html.contains("\" checked> Compare"),
+                "picked cards stay ticked");
+        // Removing one of three keeps the other two and the search; the residency switch keeps the picks.
+        assertTrue(html.contains("/app?q=civil+engineering&amp;cmp=UWDC8D2C9246&amp;cmp=MGD54130A4CE#compare"), "remove link");
+        assertTrue(html.contains("cmpres=international"), "residency switch");
 
-        // The program page links each similar program to a two-way comparison.
-        assertTrue(alumni.get("/program?id=MG065B4ACD2D").body().contains("/compare?id=MG065B4ACD2D&amp;id="));
+        // On a program page, "Compare side by side" opens the comparison inside the similar programs.
+        String program = alumni.get("/program?id=MG065B4ACD2D").body();
+        assertTrue(program.contains("/program?id=MG065B4ACD2D&amp;cmp="), "similar programs link to an inline comparison");
+        String inline = alumni.get("/program?id=MG065B4ACD2D&cmp=UWDC8D2C9246").body();
+        int similar = inline.indexOf("id=\"similar\"");
+        assertTrue(similar >= 0 && similar < inline.indexOf("id=\"compare\""), "panel sits inside Same program at other universities");
+        assertTrue(inline.contains("Where they differ"));
 
-        assertEquals(400, alumni.get("/compare?id=MG065B4ACD2D").statusCode());
-        assertTrue(alumni.get("/compare?id=MG065B4ACD2D").body().contains("Pick at least two programs to compare."));
-        assertEquals(400, alumni.get("/compare?id=MG065B4ACD2D&id=%3Cscript%3E").statusCode());
-        assertFalse(alumni.get("/compare?id=MG065B4ACD2D&id=%3Cscript%3E").body().contains("<script>"), "ids are escaped");
-        assertEquals(200, alumni.get("/compare?id=MG065B4ACD2D,UWDC8D2C9246").statusCode(), "comma-separated ids work too");
+        // Bad picks are reported inside the panel; the page itself still works.
+        HttpResponse<String> one = alumni.get("/app?q=civil+engineering&cmp=MG065B4ACD2D");
+        assertEquals(200, one.statusCode());
+        assertTrue(one.body().contains("Pick at least two programs to compare."));
+        String bad = alumni.get("/app?q=civil+engineering&cmp=MG065B4ACD2D&cmp=%3Cscript%3E").body();
+        assertTrue(bad.contains("We could not find program"));
+        assertFalse(bad.contains("<script>"), "ids are escaped");
+        assertTrue(alumni.get("/app?q=civil+engineering&cmp=MG065B4ACD2D,UWDC8D2C9246").body().contains("Where they differ"),
+                "comma-separated ids work too");
     }
 
     @Test

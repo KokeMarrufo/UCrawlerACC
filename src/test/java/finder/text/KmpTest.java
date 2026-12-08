@@ -41,6 +41,17 @@ class KmpTest {
     }
 
     @Test
+    void theSameKmpWorksOverWordListsForStatementOverlap() {
+        assertArrayEquals(new int[] {0, 0, 1, 2, 0}, Kmp.prefixTable(List.of("a", "b", "a", "b", "c")));
+        List<String> text = List.of("i", "love", "data", "i", "love", "data", "science");
+        assertEquals(List.of(0, 3), Kmp.findAll(text, List.of("i", "love", "data")));
+        assertEquals(List.of(), Kmp.findAll(text, List.of()));
+        assertEquals(List.of(), Kmp.findAll(List.of("a"), List.of("a", "b")));
+        assertEquals(Kmp.findAll(text, List.of("love", "data")), StatementOverlap.findAll(text, List.of("love", "data")),
+                "StatementOverlap uses this KMP, not a copy");
+    }
+
+    @Test
     void countWordsMatchesWholeWordsOnly() {
         String page = "Data Science (MSc). Our data-science program uses big data; see the Database course.\n"
                 + "Machine\nLearning and machine-learning, MACHINE LEARNING.";
