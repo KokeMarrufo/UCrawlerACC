@@ -8,7 +8,7 @@
 
 ### 0:00 – 0:45 · Opening — `[[speaker 1]]`
 
-"We are Group 8. Our variant is graduate programs at five Canadian universities: UBC, Toronto, Alberta, Windsor and McGill. Our users are alumni looking for their next degree. We built one portal: an alumnus searches the official program pages, compares what fits and applies, and an advisor reviews it. Everything you will see runs offline on 408 programs with saved text that ship with the project."
+"We are `[[group name]]`. Our variant is graduate programs at five Canadian universities: UBC, Toronto, Alberta, Windsor and McGill. Our users are alumni looking for their next degree. We built one portal: an alumnus searches the official program pages, compares what fits and applies, and an advisor reviews it. Everything you will see runs offline on 408 programs and 406 crawled pages that ship with the project."
 
 *Show the landing page: the five university counts.*
 
@@ -106,7 +106,7 @@
 
 ### 7:45 – 8:30 · Quality and close — `[[speaker 1]]`
 
-"Behind this are 243 JUnit tests: every data structure, the regex patterns, the crawler against a fake site, and the full alumni journey over HTTP, plus tests that fail if a page is named after a course feature or feature code uses a library sort. Passwords use PBKDF2, forms carry CSRF tokens, and errors never show a stack trace. Thank you; we're happy to take questions."
+"Behind this are 235 JUnit tests: every data structure, the regex patterns, the crawler against a fake site, and the full alumni journey over HTTP, plus tests that fail if a page is named after a course feature or feature code uses a library sort. Passwords use PBKDF2, forms carry CSRF tokens, and errors never show a stack trace. Thank you; we're happy to take questions."
 
 ---
 

@@ -20,16 +20,16 @@ import java.util.regex.Pattern;
  */
 public final class TorontoSource extends UniversitySource {
     @Override
-    public void refreshPages(List<Program> programs,CrawlContext context,CrawlReport report) {
-        new TorontoCrawler().refresh(programs,context,report);
+    public void refreshPages(List<Program> programs, CrawlContext context, CrawlReport report) {
+        new TorontoCrawler().refresh(programs, context, report);
     }
 
     @Override
-    public void saveCatalog(List<Program> programs,Path csv) throws IOException {
+    public void saveCatalog(List<Program> programs, Path csv) throws IOException {
         // Keep the original Toronto schema when discovery appends a new program.
-        List<String> columns=new java.util.ArrayList<>(Columns.LISTING);
+        List<String> columns = new java.util.ArrayList<>(Columns.LISTING);
         columns.addAll(Columns.DETAIL);
-        CsvWriter.save(programs,csv,columns);
+        CsvWriter.save(programs, csv, columns);
     }
 
     @Override

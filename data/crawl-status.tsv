@@ -1,6 +1,6 @@
 # university	finished	pages_saved	programs	failures	summary	method
 ubc	2026-11-29T20:36:03.967574506Z	61	61	0	UBC: 61 page(s) fetched, 61 saved, 61 program(s), 0 failure(s), 0 retry(ies), 118.4s	http
-toronto	2026-11-29T20:37:53.225982585Z	155	157	2	U of T: 155 page(s) fetched, 155 saved, 157 program(s), 2 failure(s), 0 retry(ies), 109.3s	http
+toronto	2026-12-01T17:18:35.596605Z	1	157	0	U of T: 1 page fetched, 1 saved, 157 programs, 0 failures, 0 retries, 0.3s; catalog inventory: 157 saved degree snapshots (155 HTML, 2 original text)	http
 alberta	2026-11-29T21:25:47.871662936Z	120	120	0	Alberta: 120 page(s) fetched, 120 saved, 120 program(s), 0 failure(s), 0 retry(ies), 90.2s	http
 windsor	2026-11-29T20:39:42.599976042Z	45	45	0	Windsor: 45 page(s) fetched, 45 saved, 45 program(s), 0 failure(s), 0 retry(ies), 31.8s	http
 mcgill	2026-11-29T20:39:58.334602128Z	25	25	0	McGill: 25 page(s) fetched, 25 saved, 25 program(s), 0 failure(s), 0 retry(ies), 15.7s	http

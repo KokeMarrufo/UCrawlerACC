@@ -1,6 +1,6 @@
 # Peng Guo contribution
 
-Peng Guo · 110217821 · Group 8 · December 1, 2026
+Peng Guo · Group 8 · December 1, 2026
 
 ## Responsibilities
 
@@ -42,6 +42,6 @@ Run `./test-local.command` for verification. The tests use saved fixtures and lo
 
 ## Group documentation
 
-The report and presentation record Peng Guo as responsible for inverted indexing and frequency counting, using the existing shared index and the Assignment 3 Boyer–Moore word counter. Other members' final ownership remains for the group to complete. Historical team performance measurements are labelled as baseline results. The personal report, slides, speaker notes and demo script cover the Boyer–Moore revision in commit df4f2ae. The screenshots show the earlier portal run.
+My section documents the shared index integration and the Assignment 3 Boyer–Moore word counter. Other members' final ownership remains for the group to complete. Historical team performance measurements are labelled as baseline results. The personal report, slides, speaker notes and demo script cover the Boyer–Moore revision in commit df4f2ae. The screenshots show the earlier portal run.
 
 Editable personal materials: [Word report, PowerPoint slides and demo notes](peng-materials/README.md).
