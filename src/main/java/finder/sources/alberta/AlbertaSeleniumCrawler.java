@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The University of Alberta's graduate program finder is a Coveo search page with 24 results per
@@ -56,6 +58,7 @@ public final class AlbertaSeleniumCrawler {
 
     private static final By RESULT = By.cssSelector(".CoveoResultList .CoveoResult");
     private static final By NEXT_PAGE = By.cssSelector(".CoveoPager li.coveo-pager-next");
+    private static final Pattern TYPE_DASH = Pattern.compile("\\s*[\\u2013\\u2014]\\s*|\\s+-\\s+");
 
     private AlbertaSeleniumCrawler() {}
 
@@ -216,6 +219,19 @@ public final class AlbertaSeleniumCrawler {
     }
 
     /**
+     * The program type after the dash in a card's headline: "Master of Accounting – Course Based"
+     * gives "Course Based". Empty when the headline has no dash, so the credential is never taken
+     * for the type.
+     */
+    public static String programType(String headline) {
+        if (headline == null) {
+            return "";
+        }
+        Matcher dash = TYPE_DASH.matcher(headline);
+        return dash.find() ? headline.substring(dash.end()).trim() : "";
+    }
+
+    /**
      * Reads the result cards on the current page. Each card has, from top to bottom:
      * <ul>
      *   <li>a first paragraph with the credential in bold and the program type after a dash,
@@ -237,7 +253,7 @@ public final class AlbertaSeleniumCrawler {
             String type = "";
             if (!paragraphs.isEmpty()) {
                 String headline = text(paragraphs.getFirst());
-                type = headline.substring(headline.indexOf('–') + 1).trim();
+                type = programType(headline);
             }
             Program already = seen.get(url);
             if (already != null) {

@@ -32,7 +32,7 @@ Alumni can also create their own account on the landing page. The old `admin`/`a
 mvn test
 ```
 
-There are 247 JUnit 5 tests. None of them touch the network: the crawler tests use a fake site and a local HTTP server, and the portal tests start a real server on a free port with a temporary data folder.
+There are 249 JUnit 5 tests. None of them touch the network: the crawler tests use a fake site and a local HTTP server, and the portal tests start a real server on a free port with a temporary data folder.
 
 ## Demo walkthrough (the whole flow, about 7 minutes)
 

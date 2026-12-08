@@ -7,6 +7,7 @@ import finder.crawl.CsvWriter;
 import finder.crawl.PageFetcher;
 import finder.crawl.Program;
 import finder.crawl.RobotsTxt;
+import finder.sources.alberta.AlbertaSeleniumCrawler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -103,6 +104,16 @@ class ScrapersTest {
         again.setDetail(Columns.PROGRAM_TYPE, "Course Based or Thesis Based");
         finder.sources.alberta.AlbertaDetailScraper.scrape(again.getUrl(), ALBERTA_PAGE, again, SourceRegistry.byId("alberta"));
         assertEquals("Course Based or Thesis Based", again.getDetail(Columns.PROGRAM_TYPE), "each type kept once");
+    }
+
+    @Test
+    void albertaCardTypeIsReadAfterAnyDash() {
+        assertEquals("Course Based", AlbertaSeleniumCrawler.programType("Master of Accounting – Course Based"), "en dash");
+        assertEquals("Thesis Based", AlbertaSeleniumCrawler.programType("Master of Science — Thesis Based"), "em dash");
+        assertEquals("Practicum Based", AlbertaSeleniumCrawler.programType("Master of Nursing - Practicum Based"), "spaced hyphen");
+        assertEquals("Course-Based", AlbertaSeleniumCrawler.programType("Master of Arts – Course-Based"), "hyphen inside the type");
+        assertEquals("", AlbertaSeleniumCrawler.programType("Master of Arts"), "no dash: no type, not the credential");
+        assertEquals("", AlbertaSeleniumCrawler.programType(null));
     }
 
     @Test

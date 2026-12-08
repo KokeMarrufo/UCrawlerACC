@@ -53,7 +53,7 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 | Topic hints (apply form) | `finder.match.TopicHints`, `SimilarPrograms.topics`; `/api/spell` in `ApiRoutes`; `app.js` | `[[OWNER]]` |
 | Portal | `finder.portal.PortalServer` (routing), route handlers `AccountRoutes`, `AlumniRoutes`, `AdvisorRoutes`, `ApiRoutes`, page views `LandingPage`, `SearchPage`, `ProgramPage`, `ApplicationsPage`, `AdminPage` with shared `Views`; `SearchService`, `Web`, `AuthStore`, `SessionManager`, `LoginThrottle`, `ApplicationStore`, `CrawlService`; `src/main/resources/web/app.js`, `app.css` | `[[OWNER]]` |
 | Configuration, timing | `finder.AppConfig`, `finder.analysis.IndexBenchmark` | `[[OWNER]]` |
-| Tests | `src/test/java/finder/**` (247 tests) | `[[OWNER(S)]]` |
+| Tests | `src/test/java/finder/**` (249 tests) | `[[OWNER(S)]]` |
 
 ## 3. Additional features (beyond the required list)
 
@@ -130,11 +130,11 @@ Every feature appears where an alumnus would need it; no page, tab or menu item 
 | Regex validation | Sign-up and application forms, field by field as you type, repeated on the server; advisor desk data check | `screenshots/01-landing-inline-signup-validation.png`, `10-apply-inline-validation.png`, `11-server-side-recheck.png` |
 | Regex pattern finding | *From the official page* on the program page (deadlines, fees, dates, requirements, email, phone), requirement chips and the deadline on result cards, and the deadline used by *Fits my budget* | `screenshots/09-…`, `07-…`, `13-results-fits-my-budget.png` |
 
-Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17-program-page-same-program-elsewhere.png` (same program at other universities), `18-advisor-desk-statement-overlap.png` (overlap badges and highlighted passages), `19-apply-topic-hints.png` (topic hints under the statement).
+Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17-program-page-same-program-elsewhere.png` (same program at other universities), `18-advisor-desk-statement-overlap.png` (overlap badges and highlighted passages), `19-apply-topic-hints.png` (topic hints under the statement), `20-program-page-per-credit-tuition.png` (Alberta's course-based Graduate Embedded Certificate in Data Science: tuition per credit, domestic and international, from the Instructional Fees schedule).
 
 ## 6. Testing
 
-`mvn test` runs 247 JUnit 5 tests in about 15 seconds, with no network access:
+`mvn test` runs 249 JUnit 5 tests in about 15 seconds, with no network access:
 
 | Test class | Covers |
 |---|---|
@@ -146,8 +146,8 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 | `regex.RegexTest` | 60 cases of valid and invalid inputs for every field, date parsing, fact extraction, deadline snippets |
 | `crawl.CrawlerTest` | BFS scope and limits against a fake site, retries/404s/redirect loops against a local HTTP server, CSV quoting, atomic writes, the pipeline keeping old snapshots on failure |
 | `sources.SourcesTest` | The five adapters and their id prefixes, which links count as program pages, JavaScript listings reported rather than crawled, title/description extraction and stable ids, splitting the combined export per university |
-| `sources.ScrapersTest` | The Alberta detail scraper on a page built like the real one (information box and number words), a program listed under two types keeping both (and both tuition rates), a plain refresh filling empty admission fields without overwriting, Alberta without a browser refreshing known pages, the text helpers it uses; merge through a redirected snapshot URL without duplicates or overwrites; catalogs written before its new columns still load |
-| `sources.FeesTest` | Tuition: Alberta newest cohort and rate by program type, never overwriting, filled on a plain refresh too; the money helper produces values the data check accepts |
+| `sources.ScrapersTest` | The Alberta detail scraper on a page built like the real one (information box and number words), a program listed under two types keeping both (and both tuition rates), the program type read after an en dash, em dash or spaced hyphen on a listing card (none when there is no dash), a plain refresh filling empty admission fields without overwriting, Alberta without a browser refreshing known pages, the text helpers it uses; merge through a redirected snapshot URL without duplicates or overwrites; catalogs written before its new columns still load |
+| `sources.FeesTest` | Tuition: Alberta newest cohort and rate by program type, never overwriting, filled on a plain refresh too, and applied after the page refresh so a type the page just filled in gets its rate in the same run; the money helper produces values the data check accepts |
 | `universities.CorpusTest` | The bundled 408 programs and ≥ 400 pages load with no warnings; index and full scan agree |
 | `match.ProgramFitTest` | The score formula, interest coverage, budget/deadline/delivery/format filters, unknown tuition flagged, misspelled interests corrected, international tuition, per-university summary, form errors |
 | `match.SimilarProgramsTest` | Cosine ranking on a synthetic three-university corpus, template words and degree abbreviations ignored, limits and cache; on the bundled data, UBC Civil matches civil programs, Toronto CS has ≥ 3 CS matches, Windsor MAC's top match is Toronto MScAC, no paperwork word as a shared topic; topics are subject words |

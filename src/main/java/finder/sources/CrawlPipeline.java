@@ -70,7 +70,15 @@ public final class CrawlPipeline {
             changed = programs.size() > before || merged.filledFields() > 0;
         }
 
-        // Tuition comes from a separate fee schedule, so it is read on every run, not only on discovery
+        int scraped = refreshPages(source, programs, context, report);
+        if (scraped > 0) {
+            context.log().accept(source.shortName() + ": "
+                    + CrawlReport.count(scraped, "empty field", "empty fields") + " filled in from the refreshed pages");
+            changed = true;
+        }
+        // Tuition comes from a separate fee schedule, so it is read on every run, not only on discovery.
+        // It runs after the page refresh: the rate depends on the program type, which a refreshed
+        // page may have just filled in.
         if (!programs.isEmpty() && !context.cancelled().get()) {
             int fees = 0;
             try {
@@ -85,12 +93,6 @@ public final class CrawlPipeline {
             }
         }
 
-        int scraped = refreshPages(source, programs, context, report);
-        if (scraped > 0) {
-            context.log().accept(source.shortName() + ": "
-                    + CrawlReport.count(scraped, "empty field", "empty fields") + " filled in from the refreshed pages");
-            changed = true;
-        }
         if (changed) {
             try {
                 CsvWriter.save(programs, csv);

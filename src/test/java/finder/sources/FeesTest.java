@@ -117,4 +117,25 @@ class FeesTest {
         assertEquals("$10,518.72", saved.getDetail(Columns.TUITION_YEAR_INTERNATIONAL));
         assertEquals("$285.20", saved.getDetail(Columns.TUITION_CREDIT_DOMESTIC));
     }
+
+    @Test
+    void tuitionUsesAProgramTypeTheRefreshedPageJustFilledIn(@TempDir Path dir) throws Exception {
+        String url = "https://www.ualberta.ca/en/graduate-programs/master-of-science-physics.html";
+        Program untyped = program("Master of Science in Physics", url, "", "Master of Science");
+        untyped.setDetail(Columns.PROGRAM_ID, "UA0000000001");
+        CsvWriter.save(List.of(untyped), dir.resolve("alberta_programs.csv"));
+        ScrapersTest.FakeSite site = new ScrapersTest.FakeSite()
+                .page(url, "<html><body><h1>Master of Science in Physics</h1><div class=\"card-text\">"
+                        + "<p> <dt>Program Type:</dt> Thesis Based </p></div></body></html>")
+                .page(AlbertaFeeSchedule.DOMESTIC_URL, ALBERTA_DOMESTIC)
+                .page(AlbertaFeeSchedule.INTERNATIONAL_URL, ALBERTA_INTERNATIONAL);
+
+        CrawlPipeline.run(SourceRegistry.byId("alberta"),
+                new CrawlContext(dir, dir.resolve("pages"), site, false, 5, 0, null, null));
+
+        Program saved = CatalogLoader.load(dir.resolve("alberta_programs.csv")).get(0);
+        assertEquals("Thesis Based", saved.getDetail(Columns.PROGRAM_TYPE), "filled by the page refresh");
+        assertEquals("$5,022.12", saved.getDetail(Columns.TUITION_YEAR_DOMESTIC), "fees applied after the refresh, same run");
+        assertEquals("$10,518.72", saved.getDetail(Columns.TUITION_YEAR_INTERNATIONAL));
+    }
 }

@@ -47,8 +47,8 @@ class CorpusTest {
     void bundledDataHasEveryUniversity() {
         Map<String, Integer> perUniversity = bundled.stats().stream()
                 .collect(Collectors.toMap(Corpus.UniversityStats::id, Corpus.UniversityStats::programs));
-        assertEquals(Map.of("ubc", 61, "toronto", 157, "alberta", 305, "windsor", 45, "mcgill", 25), perUniversity);
-        assertEquals(593, bundled.programs().size());
+        assertEquals(Map.of("ubc", 61, "toronto", 157, "alberta", 120, "windsor", 45, "mcgill", 25), perUniversity);
+        assertEquals(408, bundled.programs().size());
         assertTrue(bundled.savedPageCount() >= 400, "saved pages: " + bundled.savedPageCount());
         assertTrue(bundled.warnings().isEmpty(), bundled.warnings().toString());
     }
