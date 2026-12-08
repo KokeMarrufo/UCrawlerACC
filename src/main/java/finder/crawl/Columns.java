@@ -28,10 +28,18 @@ public final class Columns {
     public static final String APPLICATIONS = "Applications";
     public static final String OFFERS = "Offers";
     public static final String MIN_TIME = "Min Time to Completion";
+    public static final String MAX_TIME = "Max Time to Completion";
+    public static final String APPLICATION_OPEN_DATE = "Application Open Date";
 
     public static final String DEGREE = "Degree";
     public static final String PROGRAM_TYPE = "Program Type";
     public static final String DESCRIPTION = "Description";
+    public static final String TUITION_YEAR_DOMESTIC = "Tuition per Year Domestic";
+    public static final String TUITION_YEAR_INTERNATIONAL = "Tuition per Year International";
+    public static final String TUITION_CREDIT_DOMESTIC = "Tuition per Credit Domestic";
+    public static final String TUITION_CREDIT_INTERNATIONAL = "Tuition per Credit International";
+    public static final String ADMISSION_AVERAGE = "Minimum Admission Average";
+    public static final String ENGLISH_REQUIREMENT = "English Requirement";
 
     /** Listing-table columns, in CSV order. */
     public static final List<String> LISTING = List.of(SPECIALIZATION, PROGRAM_NAME, FACULTY, URL);
@@ -41,20 +49,23 @@ public final class Columns {
             ACADEMIC_UNIT, MODE_OF_DELIVERY, PROGRAM_COMPONENTS, PROGRAM_ID,
             TUITION_DOMESTIC, TUITION_INTERNATIONAL, "Median Funding",
             "Minimum Funding per Year", "Enrolled Students", "Graduation Rate", "Avg Years to Completion",
-            INTAKE, "Application Open Date",
+            INTAKE, APPLICATION_OPEN_DATE,
             CANADIAN_DEADLINE, "Canadian Transcript Deadline", "Canadian Referee Deadline",
             INTERNATIONAL_DEADLINE, "International Transcript Deadline", "International Referee Deadline",
             "Application Fee Domestic", "Application Fee International", "Installments per Year",
             "Tuition per Year Domestic", "Tuition per Year International",
             "Tuition per Credit Domestic", "Tuition per Credit International", "Student Fees (Yearly)",
             "Enrolment Year", APPLICATIONS, OFFERS, "New Registrations", "Total Enrolment",
-            MIN_TIME, "Max Time to Completion");
+            MIN_TIME, MAX_TIME);
 
     /**
-     * Columns added when the group's sources were merged. Universities whose pages do not
-     * publish a field leave the cell empty; nothing is filled in by guesswork.
+     * Columns added when the group's sources were merged, plus the admission facts the Alberta
+     * detail scraper reads. Universities whose pages do not publish a field leave the cell empty;
+     * nothing is filled in by guesswork. Catalogs written before a column existed still load,
+     * because the loader matches columns by header name.
      */
-    public static final List<String> EXTRA = List.of(DEGREE, PROGRAM_TYPE, DESCRIPTION);
+    public static final List<String> EXTRA = List.of(DEGREE, PROGRAM_TYPE, DESCRIPTION,
+            ADMISSION_AVERAGE, ENGLISH_REQUIREMENT);
 
     /** Every column, in the order a catalog CSV is written. */
     public static List<String> all() {

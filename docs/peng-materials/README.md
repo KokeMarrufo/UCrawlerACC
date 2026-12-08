@@ -8,6 +8,6 @@ Updated December 6. These files cover the Boyer–Moore implementation in commit
 
 Peng is responsible for Toronto crawling and parsing, frequency counting and inverted indexing. The result cards and program details count whole words with Boyer–Moore. The report and slides include actual screenshots; the presentation speaker notes explain each slide.
 
-Validation: 243 tests passed; the restarted portal shows computer ×7 on both the Toronto Computer Science result card and detail page.
+At the time of the presentation, 243 tests passed; the restarted portal shows computer ×7 on both the Toronto Computer Science result card and detail page.
 
-Slide 3 introduces FrequencyCount.boyerMooreCount and distinguishes the shared index from the displayed count. The report and speaker notes use the same file names and roles. The 243-test result is for this PR branch.
+Slide 3 introduces FrequencyCount.boyerMooreCount and distinguishes the shared index from the displayed count. The report and speaker notes use the same file names and roles. After merging main, all 257 tests passed, including checks for the count on both the result card and detail page.

@@ -26,7 +26,7 @@ The most-mentioned topics retain the existing HashMap counting and binary heap. 
 
 Toronto has 157 degree records and 38 CSV columns. All 408 records across five universities have saved text: 406 HTML snapshots and two original Toronto text snapshots. These are per-record counts, not unique URLs. The original Toronto catalog remains unchanged.
 
-The current suite has 243 tests, including eight integration test methods added by this PR. The frequency regression compares four selected words across all 408 records against independent token counts and checks invalid input and unknown documents. Toronto integration tests cover shared URLs, degree preservation, CSV schema, failed refreshes, robots rules, cancellation and original-text provenance.
+The suite passed all 257 tests after merging main, including eight integration test methods added by this PR. The frequency regression compares four selected words across all 408 records against independent token counts and checks invalid input and unknown documents. Toronto integration tests cover shared URLs, degree preservation, CSV schema, failed refreshes, robots rules, cancellation and original-text provenance.
 
 Actual local screenshots show Toronto Computer Science with computer ×7 and a one-page Toronto refresh retaining 157 records with zero failures. The one-page demonstration does not represent a fresh download of all 157 records. Screenshots of the retained index implementation are in `peng-screenshots/`.
 

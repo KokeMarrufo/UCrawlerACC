@@ -20,8 +20,9 @@ import java.util.regex.Pattern;
  */
 public final class TorontoSource extends UniversitySource {
     @Override
-    public void refreshPages(List<Program> programs, CrawlContext context, CrawlReport report) {
+    public int refreshPages(List<Program> programs, CrawlContext context, CrawlReport report) {
         new TorontoCrawler().refresh(programs, context, report);
+        return 0; // This refresh updates page snapshots only.
     }
 
     @Override

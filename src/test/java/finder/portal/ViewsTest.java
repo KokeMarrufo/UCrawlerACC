@@ -1,5 +1,6 @@
 package finder.portal;
 
+import finder.crawl.Program;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -15,6 +16,16 @@ class ViewsTest {
         assertEquals("1 Jul 2026, 8:00 AM EDT", Views.when("2026-07-01T12:00:00"), "old files without a zone are UTC");
         assertEquals("", Views.when(" "));
         assertEquals("never", Views.when("never"), "text that is not a time is left alone");
+    }
+
+    @Test
+    void programPageShowsTheRateAUniversityPublishesWhenThereIsNoYearlyFigure() {
+        Program p = new Program("CS", "Computer Science (M.Sc.)", "", "u");
+        assertEquals("Not published", ProgramPage.tuition(null, p, false));
+        p.setDetail(finder.crawl.Columns.TUITION_CREDIT_DOMESTIC, "$432.85");
+        assertEquals("$432.85 per credit", ProgramPage.tuition(null, p, false));
+        assertEquals("Not published", ProgramPage.tuition(null, p, true));
+        assertTrue(ProgramPage.tuition(5022.12, p, false).endsWith(" per year"), "a yearly figure always wins");
     }
 
     @Test

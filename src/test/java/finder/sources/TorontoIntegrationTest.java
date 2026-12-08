@@ -78,7 +78,13 @@ class TorontoIntegrationTest {
     void discoveryMergeKeepsDifferentDegreesOnTheSameSource() throws Exception {
         Program first = program("UTA1", URL), second = program("UTA2", URL + "#meng");
         Program fresh = program("UTA3", URL + "new");
-        List<Program> merged = CrawlPipeline.merge(List.of(first, second), List.of(program("TEMP", URL), fresh));
+        Program ambiguous = program("TEMP", URL);
+        ambiguous.setDetail(Columns.INTAKE, "January");
+        Program identified = program("UTA2", URL);
+        identified.setDetail(Columns.INTAKE, "September");
+        List<Program> merged = CrawlPipeline.merge(List.of(first, second), List.of(ambiguous, identified, fresh));
+        assertTrue(first.getDetail(Columns.INTAKE).isBlank());
+        assertEquals("September", second.getDetail(Columns.INTAKE));
         assertEquals(List.of(first, second, fresh), merged);
         Path csv = dir.resolve(source.csvFileName());
         source.saveCatalog(merged, csv);

@@ -31,6 +31,11 @@ class FrequencyIntegrationTest {
         }
         assertFalse(search.frequency("!!!", "UTFC27E12259").ok());
         assertFalse(search.frequency("computer", "missing").ok());
+        var results = search.search(new SearchService.Request("computer", "toronto", null,
+                SearchService.Sort.RELEVANCE, false, 1, false));
+        var card = results.hits().stream().filter(hit -> hit.document().docId().equals("UTFC27E12259"))
+                .findFirst().orElseThrow();
+        assertEquals(7, card.termCounts().get("computer"));
         assertEquals(7, search.frequency("COMPUTER", "UTFC27E12259").count());
     }
 }
