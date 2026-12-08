@@ -19,6 +19,7 @@ public final class Trie {
 
     private final Node root = new Node();
     private int words;
+    private int nodes = 1; // the root; for the memory comparison with TST
 
     public void insert(String word) {
         insert(word, 1);
@@ -34,6 +35,7 @@ public final class Trie {
             int slot = word.charAt(i) - 'a';
             if (node.children[slot] == null) {
                 node.children[slot] = new Node();
+                nodes++;
             }
             node = node.children[slot];
         }
@@ -55,6 +57,11 @@ public final class Trie {
 
     public int size() {
         return words;
+    }
+
+    /** Nodes in the trie, root included. Each one holds a 26-slot child array. */
+    public int nodeCount() {
+        return nodes;
     }
 
     /** Every word that starts with the prefix, in alphabetical order (the children array is ordered a–z). */
@@ -92,7 +99,8 @@ public final class Trie {
     }
 
     private void gatherTop(Node node, StringBuilder path, BinaryHeap<Completion> kept, int k, Comparator<Completion> better) {
-        if (node.count > 0) {
+        // Only build the word's string when its count can enter the top k
+        if (node.count > 0 && (kept.size() < k || node.count >= kept.peek().count())) {
             Completion candidate = new Completion(path.toString(), node.count);
             if (kept.size() < k) {
                 kept.push(candidate);

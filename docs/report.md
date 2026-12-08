@@ -42,7 +42,7 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 | Word completion | `finder.text.Trie`, `WordCompletion` | Jorge Marrufo (per the brief) / `[[OWNER]]` |
 | Inverted index | `finder.index.InvertedIndex`, `Posting` | `[[OWNER]]` |
 | Frequency count | `finder.index.FrequencyCount` | `[[OWNER]]` |
-| Search frequency | `finder.index.SearchFrequency` | `[[OWNER]]` |
+| Search frequency | `finder.index.SearchFrequency`, `RedBlackTree` (red-black tree adapted from the course lab) | `[[OWNER]]` |
 | Page ranking | `finder.rank.BinaryHeap`, `KeywordRanker`, `MergeSort`, `WeightModel`, `WeightedMergeSort` | `[[OWNER]]` |
 | Regex validation | `finder.regex.FieldValidator` | Jorge Marrufo (per the brief: email, phone) / `[[OWNER]]` |
 | Regex pattern finding | `finder.regex.PatternFinder` | Jorge Marrufo (per the brief: dates, URLs, phones, emails, prices) / `[[OWNER]]` |
@@ -52,8 +52,8 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 | Statement overlap check (advisor desk) | `finder.text.StatementOverlap`; `finder.portal.OverlapChecker`, `DemoApplications`; `AdminPage.overlapBadges` | `[[OWNER]]` |
 | Topic hints (apply form) | `finder.match.TopicHints`, `SimilarPrograms.topics`; `/api/spell` in `ApiRoutes`; `app.js` | `[[OWNER]]` |
 | Portal | `finder.portal.PortalServer` (routing), route handlers `AccountRoutes`, `AlumniRoutes`, `AdvisorRoutes`, `ApiRoutes`, page views `LandingPage`, `SearchPage`, `ProgramPage`, `ApplicationsPage`, `AdminPage` with shared `Views`; `SearchService`, `Web`, `AuthStore`, `SessionManager`, `LoginThrottle`, `ApplicationStore`, `CrawlService`; `src/main/resources/web/app.js`, `app.css` | `[[OWNER]]` |
-| Configuration, timing | `finder.AppConfig`, `finder.analysis.IndexBenchmark` | `[[OWNER]]` |
-| Tests | `src/test/java/finder/**` (249 tests) | `[[OWNER(S)]]` |
+| Configuration, timing | `finder.AppConfig`, `finder.analysis.IndexBenchmark`, `TrieBenchmark` (with `finder.text.TST`, the lab ternary search trie it compares against), `SearchTreeBenchmark` (AVL against red-black for search frequency), `Measure` (shared timing and heap helpers) | `[[OWNER]]` |
+| Tests | `src/test/java/finder/**` (262 tests) | `[[OWNER(S)]]` |
 
 ### Peng Guo: Toronto integration
 
@@ -90,7 +90,7 @@ n = programs/pages (408), V = vocabulary words (10,363), m = word length, k = re
 | Frequency count | Length of one posting's position array; top topics from a binary heap built bottom-up, skipping page-boilerplate words and course codes | Count O(1) after two hash lookups; topics O(L + u + t log u) for u distinct words, t topics | Exactly "occurrences of a word in a specific URL"; the heap returns the top t without sorting everything | `FrequencyCount` |
 | Spell checking | AVL tree for membership; trie walk carrying one optimal-string-alignment (Damerau–Levenshtein) DP row per node, pruned when the row minimum exceeds the limit (2, or 1 for ≤ 4 letters); banded two-row distance as the reference | Known? O(m log V). Suggestions O(m · visited nodes), about 0.13 ms, vs O(V·k·m) for a full scan (2.5 ms). Statement check O(n) words, about 3.5 ms for 2,000 characters | Membership and candidates from structures built once from the pages; swaps count as one edit; a BK-tree cannot be used with OSA (not a metric) or for prefixes | `AvlTree`, `Trie`, `Vocabulary`, `EditDistance`, `SpellChecker` |
 | Word completion | Trie with a count per word; the k best of the prefix's subtree kept in a bounded binary heap; multi-word completions re-ranked by phrase count (index positions) with merge sort; no stopwords or probable page typos; a mistyped word completes from whole words one edit away first, then 1-edit prefixes by the same row walk | O(p + S log k) for prefix length p and S subtree nodes; O(k) extra space | The likely word comes first without sorting the subtree | `Trie`, `WordCompletion`, `SearchService.complete` |
-| Search frequency | `HashMap<word, count>` persisted to TSV; trending = top k popped from a binary heap; per-user recent searches in a bounded deque | Record O(query words); trending O(u + k log u); space O(u) | Counts per word as the brief asks | `SearchFrequency` |
+| Search frequency | Red-black tree of word → count, adapted from the course lab, each node holding the word together with its count, so a repeated search updates that node (CLRS: red/black colouring, rotations, insert and delete fix-ups, a black `TNULL` sentinel; adapted to word keys with a count, update instead of duplicate on insert, in-order walk) persisted to TSV; trending = top k popped from a binary heap; per-user recent searches in a bounded deque | Record O(w log u) for w query words and u distinct words; prune O(u + r log u) for r removed; trending O(u + k log u); space O(u) | Counts per word as the brief asks; the tree stays at height ≤ 2·log₂(u + 1) whatever order words arrive in, and an in-order walk lists them alphabetically | `SearchFrequency`, `RedBlackTree` |
 | Page ranking | Binary max-heap built in O(h) over the matching pages; ordered by words matched, phrase present, words in the name, phrase hits, then occurrences; *Best value* and *Fits my budget* sorts use the same heap with other comparators | O(h + 10·page · log h) per results page; O(h) space | Only the results on screen are popped, never a full sort | `BinaryHeap`, `KeywordRanker`, `WeightModel` |
 | Sorting | Stable merge sort (own implementation); a test forbids library sorts in feature code | O(n log n) time, O(n) space | Stable, so equal keys keep their earlier order | `MergeSort`, `OwnDataStructuresTest` |
 | Regex validation | Anchored patterns for email, Canadian phone, username, password strength, full name, GPA (0–4.33), graduation month, start term, URL, money and ISO dates; markup rejected; same checks in the browser (via `/api/validate`) and on the server | O(input length) each; inputs capped (64 KB forms, 200-character queries, 2,000-character statements) | Users get immediate feedback, and the server never trusts the browser | `FieldValidator` |
@@ -117,6 +117,35 @@ We did not pad the small universities with guessed data. Closing the gap needs a
 
 **Timing (Chapter 1).** `finder.analysis.IndexBenchmark` counts the same word by scanning all 408 documents and by one index lookup, 300 times each. The counts must match, and the index is orders of magnitude faster. On the development VM: `science` 12,886 ms by scan vs 1.7 ms by index, `engineering` 12,699 ms vs 0.13 ms (totals for 300 lookups; same counts, 1,588 and 2,803). Run it with `mvn -q compile exec:java -Dexec.mainClass=finder.analysis.IndexBenchmark`.
 
+**Trie or ternary search trie for word completion.** `finder.analysis.TrieBenchmark` builds the portal's 26-way `Trie` and the course lab's ternary search trie (`finder.text.TST`, adapted to word counts and optimized: single-pass insert, iterative lookups, and `balance()`, which rebuilds each set of sibling letters as a BST balanced by the number of words below each letter) from the same 442,733 word occurrences (10,402 distinct words). Both return the same counts and the same top-8 completions for all 2,436 prefixes of 1–3 letters. Measured on the development machine (timings vary between runs; the node counts do not):
+
+| | Trie | Balanced TST |
+|---|---|---|
+| Nodes | 33,269 | 33,268 |
+| Heap | 4.76 MB | 1.06 MB |
+| Build | 29–36 ms | 31–47 ms (build, then `balance()`) |
+| Time per top-8 completion | 4.3–5.6 µs | 2.6–2.9 µs |
+| Nodes visited per lookup (average / worst) | 7.7 / word length | 14.5 / 35 (33.6 / 72 if built in alphabetical order without `balance()`) |
+
+We kept the trie. The TST uses about 4.5 times less memory and completes faster, but both answer in microseconds, and under 5 MB is not a constraint for the portal. The deciding reason is that spell checking walks the same trie: `withinDistance` and `fuzzyCompletions` carry one edit-distance row per edge, and every trie edge is exactly one letter. In a TST only middle links consume a letter, so those walks would have to be rewritten, and keeping both structures would use more memory, not less. The trie's shape also does not depend on insertion order.
+
+**Red-black or AVL tree for search frequency.** `finder.analysis.SearchTreeBenchmark` records the same 300,000 simulated searched words (drawn from the 300,471 corpus word occurrences, stopwords skipped; 8,710 distinct words) into the red-black tree that `SearchFrequency` uses and into `finder.text.AvlTree`, which stores the same word → count pairs. Both end with the same words and counts, and both trees' rules are checked after every phase. Run it with `mvn -q compile exec:java -Dexec.mainClass=finder.analysis.SearchTreeBenchmark`. Measured on the development machine (timings are medians of 9 rounds and vary between runs; shapes, rotations and bytes do not):
+
+| | AVL | Red-black |
+|---|---|---|
+| Height after recording (bound for n words) | 16 (18) | 16 (26) |
+| Nodes visited per lookup, average | 12.36 | 12.41 |
+| Rotations while recording | 6,205 | 5,179 |
+| Rotations loading the saved file at restart | 6,530 | 5,532 |
+| Height when loaded in alphabetical order | 14 | 24 |
+| Rotations pruning 1,834 words | 779 | 644 |
+| Node memory | 279 KB (32 B per node) | 348 KB (40 B per node, with the parent link) |
+| Record 300,000 words | 146 ms | 141 ms |
+| Load 8,710 words at restart | 6.3 ms | 5.1 ms |
+| Prune one word in five | 8.3 ms | 5.9 ms |
+
+The two trees are equally fast to search on real search traffic: the same height and practically the same number of nodes per lookup. The red-black tree rotates about 17 % less when counts are recorded and words are pruned, and is faster at loading and pruning; the AVL tree is shallower only when the words arrive in alphabetical order, and uses about 20 % less memory. Search frequency changes the tree on every search and prunes it, while lookups are only made when ranking trending words, so we kept the red-black tree there; the spelling vocabulary is built once and then only read, so it stays an AVL tree.
+
 ## 5. Features in the alumni flow (with screenshots)
 
 Every feature appears where an alumnus would need it; no page, tab or menu item is named after a course feature. A test (`PortalFlowTest.noPageOrNavItemIsNamedAfterACourseFeature`) fails the build if one is added. The only explanations are a small "Why this rank?" disclosure on result cards and "how?" tooltips beside the page facts and the similar programs.
@@ -138,14 +167,17 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 
 ## 6. Testing
 
-`mvn test` runs 249 JUnit 5 tests in about 15 seconds, with no network access:
+`mvn test` runs 262 JUnit 5 tests in about 15 seconds, with no network access:
 
 | Test class | Covers |
 |---|---|
+| `text.TSTTest` | The lab ternary search trie as adapted: the lab operations (counting put, prefix and wildcard match, longest prefix), top completions equal to the trie's in any insertion order, sorted insertion chaining siblings (52 nodes visited for "zz") and `balance()` bringing it to 10 with the same words, counts and completions |
 | `text.TextStructuresTest` | AVL tree balance (sorted inserts) and agreement with `TreeSet` on random words, trie counts and completions, edit distance (known values; banded agrees with the full matrix), spell suggestions and did-you-mean, snippets |
 | `text.HtmlParserTest` | Visible text, quoted `>` in attributes, meta values with apostrophes, `<main>` and skip-link start, links, snapshot compaction; back-links, breadcrumbs, title-prefixed headings, repeated blocks and statistics sections dropped; nested documents removed and recompaction idempotent; snippets without stutter |
 | `text.SpellingOnBundledDataTest` | Spelling and completion on the real 406 pages: `machne lea` → machine learning, typo-tolerant completion, the statement check (flags typos, not names, inflections or rare words; offsets; limits) |
 | `index.IndexTest` | Postings and positions, phrase counts, frequency count, search frequency persistence, malformed lines |
+| `text.AvlTreeCountTest` | The AVL tree storing a word with its count, as `SearchTreeBenchmark` uses it: 1,000 alphabetical inserts stay within the AVL height bound, updating a count adds no node and does no rotation, random inserts and deletes give the same words and counts as the red-black tree, `removeIf` and `clear` |
+| `index.RedBlackTreeTest` | The adapted lab tree: the red-black rules, parent links and word order checked after every insert and delete: 1,000 alphabetical inserts (height within 2·log₂(n + 1)), 4,000 random inserts and deletes against a reference map, emptying and reusing the tree, re-inserting a word updates its count, `removeIf` |
 | `rank.RankingTest` | Heap order and empty-heap errors, keyword signals, merge sort stability, value weights |
 | `regex.RegexTest` | 60 cases of valid and invalid inputs for every field, date parsing, fact extraction, deadline snippets |
 | `crawl.CrawlerTest` | BFS scope and limits against a fake site, retries/404s/redirect loops against a local HTTP server, CSV quoting, atomic writes, the pipeline keeping old snapshots on failure |
@@ -173,8 +205,8 @@ Other screenshots: `12-application-submitted.png`, `14-my-applications.png`, `17
 
 ## 8. References
 
-- Course material, COMP 8547: algorithm analysis, search trees (AVL), tries, heaps, sorting, hashing, edit distance, regular expressions.
-- T. H. Cormen, C. E. Leiserson, R. L. Rivest, C. Stein. *Introduction to Algorithms*, 4th ed. MIT Press, 2022 (heaps, merge sort, BFS, dynamic programming).
+- Course material, COMP 8547: algorithm analysis, search trees (AVL; the red-black tree in `RedBlackTree` is adapted from the lab), tries, heaps, sorting, hashing, edit distance, regular expressions.
+- T. H. Cormen, C. E. Leiserson, R. L. Rivest, C. Stein. *Introduction to Algorithms*, 4th ed. MIT Press, 2022 (heaps, merge sort, BFS, dynamic programming, red-black trees).
 - V. I. Levenshtein. "Binary codes capable of correcting deletions, insertions, and reversals." *Soviet Physics Doklady* 10(8), 1966.
 - Oracle. Java SE 21 API: `java.net.http.HttpClient`, `com.sun.net.httpserver`, `java.util.regex`, `javax.crypto` (PBKDF2).
 - Selenium WebDriver documentation (UBC and Alberta listings).

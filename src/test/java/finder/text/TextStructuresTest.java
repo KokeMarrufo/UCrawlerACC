@@ -74,7 +74,7 @@ class TextStructuresTest {
         }
         assertEquals(1024, tree.size());
         assertTrue(tree.isBalanced());
-        assertTrue(tree.height() <= 11, "height " + tree.height() + " should be about log2(1024)");
+        assertTrue(tree.height() <= 11, "height " + tree.height() + " should be about log(1024)");
         assertTrue(tree.contains("w0512"));
         assertFalse(tree.contains("w9999"));
         List<String> inOrder = new ArrayList<>();
