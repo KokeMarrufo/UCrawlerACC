@@ -239,11 +239,19 @@ final class SearchPage {
                 ? "closest matches first, then best value: tuition, minimum time and offer rate"
                 : "most relevant first")
                 .append(" · ").append(String.format(Locale.US, "%.1f ms", r.micros() / 1000.0)).append("</p>");
+        int maxFrequency = 1;
+        for (SearchService.Hit hit : r.hits()) {
+            for (int frequency : hit.termCounts().values()) {
+                maxFrequency = Math.max(maxFrequency, frequency);
+            }
+            maxFrequency = Math.max(maxFrequency, hit.phraseHits());
+        }
+        out.append(rankingActions());
         out.append("<ol class=\"results\">");
         int rank = (r.page() - 1) * SearchService.PAGE_SIZE;
         for (SearchService.Hit hit : r.hits()) {
             rank++;
-            out.append(resultCard(hit, rank, m.q()));
+            out.append(resultCard(hit, rank, m.q(), maxFrequency));
         }
         out.append("</ol>");
         if (r.pages() > 1) {
@@ -256,6 +264,39 @@ final class SearchPage {
             out.append("</nav>");
         }
         return layout(page, out.toString());
+    }
+
+    /** Controls for the ranking explanations on the current page. */
+    private static String rankingActions() {
+        return "<div class=\"ranking-actions\">"
+                + "<button type=\"button\" class=\"btn small\" data-ranking-action=\"expand\">Expand all ranking details</button>"
+                + "<button type=\"button\" class=\"btn small ghost\" data-ranking-action=\"collapse\">Collapse all</button></div>";
+    }
+
+    private static String rankingChart(SearchService.Hit hit, int maxFrequency) {
+        if (hit.termCounts().isEmpty()) return "";
+        StringBuilder out = new StringBuilder("<div class=\"ranking-chart-item\"><strong>Keyword frequency</strong>");
+        for (Map.Entry<String, Integer> count : hit.termCounts().entrySet()) {
+            out.append(rankingFrequencyBar(count.getKey(), count.getValue(), maxFrequency, false));
+        }
+        if (hit.termCounts().size() > 1 || hit.phraseHits() > 0) {
+            out.append(rankingFrequencyBar("Exact phrase", hit.phraseHits(), maxFrequency, true));
+        }
+        return out.append("</div>").toString();
+    }
+
+    /** Creates one frequency bar using a shared maximum value. */
+    private static String rankingFrequencyBar(String label, int frequency,
+                                              int maxFrequency, boolean phrase) {
+        double percentage = frequency * 100.0 / maxFrequency;
+        return new StringBuilder()
+                .append("<div class=\"ranking-bar-row\"><span class=\"ranking-bar-label\">")
+                .append(escape(label)).append("</span>")
+                .append("<div class=\"ranking-bar-track\" aria-hidden=\"true\">")
+                .append("<div class=\"ranking-bar-fill").append(phrase ? " phrase" : "")
+                .append("\" style=\"width:").append(String.format(Locale.US, "%.2f", percentage))
+                .append("%\"></div></div><strong>").append(frequency)
+                .append("</strong></div>").toString();
     }
 
     private static String jsonArray(List<String> values) {
@@ -280,7 +321,7 @@ final class SearchPage {
         return out.toString();
     }
 
-    private static String resultCard(SearchService.Hit hit, int rank, String q) {
+    private static String resultCard(SearchService.Hit hit, int rank, String q, int maxFrequency) {
         Program program = hit.program();
         ProgramProfile profile = hit.profile();
         StringBuilder out = new StringBuilder("<li class=\"result card\"><div class=\"result-rank\">").append(rank)
@@ -344,14 +385,15 @@ final class SearchPage {
         out.append("<span class=\"prov\" title=\"").append(hit.document().savedPage()
                         ? "Text read from the saved copy of the official page" : "Only the catalog listing was available")
                 .append("\">").append(hit.document().savedPage() ? "official page" : "catalog listing")
-                .append("</span></div>").append(whyThisRank(hit)).append("</div></li>");
+                .append("</span></div>").append(whyThisRank(hit, maxFrequency)).append("</div></li>");
         return out.toString();
     }
 
-    private static String whyThisRank(SearchService.Hit hit) {
+    private static String whyThisRank(SearchService.Hit hit, int maxFrequency) {
         int words = hit.termCounts().size();
         long matched = hit.termCounts().values().stream().filter(n -> n > 0).count();
-        StringBuilder out = new StringBuilder("<details class=\"rankwhy\"><summary>Why this rank?</summary><ul>");
+        StringBuilder out = new StringBuilder("<details class=\"rankwhy\"><summary>Why this rank?</summary>");
+        out.append(rankingChart(hit, maxFrequency)).append("<ul>");
         if (words == 0 && hit.fit() != null) {
             return out.append(fitBreakdown(hit.fit(), false)).append("</ul><p class=\"muted small\">With no search words, ")
                     .append("programs are ordered by fit alone.</p></details>").toString();

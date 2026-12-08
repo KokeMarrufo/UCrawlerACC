@@ -5,6 +5,7 @@ import finder.crawl.Program;
 import finder.index.FrequencyCount;
 import finder.index.SearchFrequency;
 import finder.match.ProgramFit;
+import finder.rank.BoyerMoore;
 import finder.rank.KeywordRanker;
 import finder.rank.MergeSort;
 import finder.rank.WeightModel;
@@ -403,7 +404,9 @@ public final class SearchService {
                     matched++;
                 }
             }
-            if (matched == terms.size() || (phrase.size() > 1 && current.corpus().index().phraseCount(phrase, entry.getKey()) > 0)) {
+            // Use the positional inverted index for efficient phrase ranking.
+            int phraseHits = current.corpus().index().phraseCount(phrase, entry.getKey());
+            if (matched == terms.size() || phraseHits > 0) {
                 complete.add(entry.getKey());
             }
             if (request.universityId().isEmpty() || request.universityId().equals(program.getUniversityId())) {
@@ -415,7 +418,7 @@ public final class SearchService {
                     }
                 }
                 filtered.put(entry.getKey(), new KeywordRanker.Signals(entry.getValue(), matched, inName,
-                        current.corpus().index().phraseCount(phrase, entry.getKey())));
+                        phraseHits));
             }
         }
         List<Facet> facets = new ArrayList<>();
@@ -454,12 +457,16 @@ public final class SearchService {
         int to = Math.min(ranked.size(), page * PAGE_SIZE);
 
         LinkedHashSet<String> termSet = new LinkedHashSet<>(terms);
+        String phraseText = phrase.size() > 1 ? String.join(" ", phrase) : "";
         List<Hit> hits = new ArrayList<>();
         for (KeywordRanker.Hit hit : ranked.subList(from, to)) {
             Program program = current.corpus().programById(hit.docId());
             SearchDocument document = current.corpus().document(hit.docId());
+            // Run Boyer-Moore only for results displayed on the current page.
+            int displayedPhraseHits = phraseText.isEmpty() || document == null ? 0
+                    : BoyerMoore.countPhrase(document.text(), phraseText);
             hits.add(new Hit(program, document, current.corpus().universityName(program.getUniversityId()),
-                    hit.score(), hit.nameTerms(), hit.phraseHits(), phrase.size() > 1 ? String.join(" ", phrase) : "",
+                    hit.score(), hit.nameTerms(), displayedPhraseHits, phraseText,
                     current.counts().counts(terms, hit.docId()),
                     Snippet.around(document.text(), termSet, 240),
                     current.corpus().profile(hit.docId()), values.get(hit.docId()),

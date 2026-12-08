@@ -350,7 +350,19 @@
     }, 1500);
   }
 
+  // ---------------------------------------------------------------- ranking dashboard
+  function setupRankingActions(button) {
+    button.addEventListener("click", function () {
+      var action = button.dataset.rankingAction;
+      if (action !== "expand" && action !== "collapse") return;
+      document.querySelectorAll(".results details.rankwhy").forEach(function (detail) {
+        detail.open = action === "expand";
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll("[data-ranking-action]").forEach(setupRankingActions);
     document.querySelectorAll("input[data-complete]").forEach(setupComplete);
     document.querySelectorAll("[data-validate]").forEach(setupValidation);
     document.querySelectorAll("[data-match]").forEach(setupMatch);
