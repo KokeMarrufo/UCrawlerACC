@@ -33,10 +33,10 @@ Only UBC's program pages carry tuition. Every Alberta crawl, refresh or discover
 
 ## Inverted index and frequency count
 
-Peng is responsible for inverted indexing and frequency counting. The existing `HashMap<word, LinkedHashMap<docId, Posting>>` implementation is retained. Result cards and `SearchService.frequency` both count whole-word occurrences with Peng’s Assignment 3 Boyer–Moore search. High-frequency topics retain the existing HashMap and binary heap. The current corpus has saved text for all 408 records; historical timing figures below describe the earlier team baseline.
+Peng is responsible for inverted indexing and frequency counting. The existing `HashMap<word, LinkedHashMap<docId, Posting>>` implementation is retained. Result cards and `SearchService.frequency` both count whole-word occurrences with Meng Wang’s shared Boyer–Moore matcher on the page text from Corpus. High-frequency topics retain the existing HashMap and binary heap. The current corpus has saved text for all 408 records; historical timing figures below describe the earlier team baseline.
 
 **What exactly is stored?**
-`InvertedIndex` is `HashMap<word, LinkedHashMap<docId, Posting>>`, and each `Posting` holds a sorted `int[]` of positions. A query reads only its own words' posting lists. The posting length gives a reference count. For the visible page count, `FrequencyCount` scans the normalized text from right to left within each pattern window and shifts using the bad-character rule. An unknown URL is an error; a known URL without the word is zero.
+`InvertedIndex` is `HashMap<word, LinkedHashMap<docId, Posting>>`, and each `Posting` holds a sorted `int[]` of positions. A query reads only its own words' posting lists. The posting length gives a reference count. For the visible page count, `FrequencyCount` reads the text from Corpus, normalizes the page once for all query terms, and calls the shared Boyer–Moore matcher. An unknown URL is an error; a known URL without the word is zero.
 
 **What do the positions buy you?**
 Phrase matching. `phraseCount` checks, for every position p of the first word, whether the i-th word occurs at p + i, by binary search in its sorted array. That gives the phrase hits used in ranking, the "as a phrase" chip, and the completion ranking: *machine learning* beats *machine least* because "learning" follows "machine" far more often across the pages (`phraseTotal`).

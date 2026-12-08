@@ -1,5 +1,6 @@
 package finder.index;
 
+import finder.TestData;
 import finder.text.HtmlParser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,14 +89,16 @@ class IndexTest {
 
     @Test
     void frequencyCountExplainsBadInput() {
-        FrequencyCount counts = new FrequencyCount(index);
-        assertEquals(2, counts.count("glaciers", "alpha").count());
-        assertTrue(counts.count("glaciers", "gamma").ok());
-        assertEquals(0, counts.count("glaciers", "gamma").count());
-        assertEquals("That page is not in the index.", counts.count("glaciers", "nowhere").error());
-        assertEquals("Enter a word to count.", counts.count(" ", "alpha").error());
-        assertFalse(counts.count("two words", "alpha").ok());
-        assertEquals(Map.of("glaciers", 2, "zebra", 0), counts.counts(List.of("glaciers", "zebra"), "alpha"));
+        FrequencyCount counts = new FrequencyCount(TestData.corpus());
+        String computerScience = "UW0000000001";
+        String publicHealth = "MG0000000002";
+        assertEquals(2, counts.count("computer", computerScience).count());
+        assertTrue(counts.count("computer", publicHealth).ok());
+        assertEquals(0, counts.count("computer", publicHealth).count());
+        assertEquals("That page is not in the index.", counts.count("computer", "nowhere").error());
+        assertEquals("Enter a word to count.", counts.count(" ", computerScience).error());
+        assertFalse(counts.count("two words", computerScience).ok());
+        assertEquals(Map.of("computer", 2, "zebra", 0), counts.counts(List.of("computer", "zebra"), computerScience));
     }
 
     @Test

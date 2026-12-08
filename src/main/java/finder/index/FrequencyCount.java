@@ -1,12 +1,15 @@
 package finder.index;
 
 import finder.rank.BinaryHeap;
+import finder.rank.BoyerMoore;
 import finder.text.Tokens;
+import finder.universities.Corpus;
+import finder.universities.SearchDocument;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,14 +49,29 @@ public final class FrequencyCount {
     private static final Pattern WEB_ADDRESS = Pattern.compile("(?i)\\b(?:https?://|www\\.)\\S+");
     static final Set<String> URL_PIECES = Set.of("http", "https", "www", "html", "htm", "php", "aspx");
 
-    private final InvertedIndex index;
+    private final Corpus corpus;
 
-    public FrequencyCount(InvertedIndex index) {
-        this.index = index;
+    public FrequencyCount(Corpus corpus) {
+        this.corpus = corpus;
     }
 
     public Result count(String word, String docId) {
-        if (docId == null || docId.isBlank() || index == null || !index.knows(docId)) {
+        return countWord(word, pageText(docId));
+    }
+
+    private String pageText(String docId) {
+        if (corpus == null || docId == null || docId.isBlank()) {
+            return null;
+        }
+        SearchDocument doc = corpus.document(docId);
+        if (doc == null) {
+            return null;
+        }
+        return " " + String.join(" ", Tokens.words(doc.text())) + " ";
+    }
+
+    private static Result countWord(String word, String page) {
+        if (page == null) {
             return Result.error("That page is not in the index.");
         }
         if (word == null || word.isBlank()) {
@@ -63,43 +81,20 @@ public final class FrequencyCount {
         if (tokens.size() != 1) {
             return Result.error("Count one word at a time (letters only, at least two).");
         }
-        return Result.ok(tokens.get(0), boyerMooreCount(index.normalizedPage(docId), tokens.get(0)));
+        String term = tokens.get(0);
+        BoyerMoore matcher = new BoyerMoore(" " + term + " ");
+        return Result.ok(term, matcher.evaluateFrequency(page));
     }
 
-    // Assignment 3 bad-character search. Spaces mark whole-word boundaries.
-    private static int boyerMooreCount(String text, String word) {
-        String pattern = " " + word + " ";
-        int[] last = new int[128]; // Tokens.words produces a-z and the separator is a space.
-        Arrays.fill(last, -1);
-        for (int i = 0; i < pattern.length(); i++) {
-            last[pattern.charAt(i)] = i;
-        }
-        int start = 0;
-        int count = 0;
-        while (start <= text.length() - pattern.length()) {
-            int j = pattern.length() - 1;
-            while (j >= 0 && pattern.charAt(j) == text.charAt(start + j)) {
-                j--;
-            }
-            if (j < 0) {
-                count++;
-                start += pattern.length() - 1; // Adjacent matches share their boundary space.
-            } else {
-                start += Math.max(1, j - last[text.charAt(start + j)]);
-            }
-        }
-        return count;
-    }
-
-    /** Per-term counts for a result card: "machine ×12, learning ×9". */
+    /** Normalize each result page once for all its query terms. */
     public Map<String, Integer> counts(List<String> terms, String docId) {
-        Map<String, Integer> out = new java.util.LinkedHashMap<>();
-        if (terms == null) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        if (terms == null || terms.isEmpty()) {
             return out;
         }
+        String page = pageText(docId);
         for (String term : terms) {
-            Result result = count(term, docId);
-            out.put(term, result.ok() ? result.count() : 0);
+            out.put(term, countWord(term, page).count());
         }
         return out;
     }

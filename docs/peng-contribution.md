@@ -4,7 +4,7 @@ Peng Guo · Group 8 · December 1, 2026
 
 ## Responsibilities
 
-I am responsible for University of Toronto crawling and data integration, Toronto-specific HTML parsing, frequency counting and inverted indexing. I adapted my Assignment 3 Boyer–Moore bad-character search to count whole words in saved program text. The project retains its shared inverted index for search and ranking. My integration work covers the Toronto refresh and parser, saved text loading, catalog compatibility and checks across the shared corpus.
+I am responsible for University of Toronto crawling and data integration, Toronto-specific HTML parsing, frequency counting and inverted indexing. I connected the page word count to Meng Wang’s shared Boyer–Moore matcher. It uses the saved document from Corpus. The project retains its shared inverted index for search and ranking. My integration work covers the Toronto refresh and parser, saved text loading, catalog compatibility and checks across the shared corpus.
 
 ## Toronto crawling and parsing
 
@@ -26,7 +26,7 @@ The most-mentioned topics retain the existing HashMap counting and binary heap. 
 
 Toronto has 157 degree records and 38 CSV columns. All 408 records across five universities have saved text: 406 HTML snapshots and two original Toronto text snapshots. These are per-record counts, not unique URLs. The original Toronto catalog remains unchanged.
 
-The suite passed all 257 tests after merging main, including eight integration test methods added by this PR. The frequency regression compares four selected words across all 408 records against independent token counts and checks invalid input and unknown documents. Toronto integration tests cover shared URLs, degree preservation, CSV schema, failed refreshes, robots rules, cancellation and original-text provenance.
+The suite passed all 257 tests with the shared matcher, including eight integration test methods added by this PR. The frequency regression compares four selected words across all 408 records against independent token counts and checks invalid input and unknown documents. Toronto integration tests cover shared URLs, degree preservation, CSV schema, failed refreshes, robots rules, cancellation and original-text provenance.
 
 Actual local screenshots show Toronto Computer Science with computer ×7 and a one-page Toronto refresh retaining 157 records with zero failures. The one-page demonstration does not represent a fresh download of all 157 records. Screenshots of the retained index implementation are in `peng-screenshots/`.
 
@@ -35,13 +35,13 @@ Actual local screenshots show Toronto Computer Science with computer ×7 and a o
 1. Start `./run-local.command` and open http://127.0.0.1:8748/. The demo refresh limit defaults to one source page.
 2. Sign in with the existing demo account, search computer, then choose Toronto.
 3. Open MSc Computer Science (`UTFC27E12259`) and show computer ×7. Both card and detail counts come from Boyer–Moore.
-4. In VS Code, show `FrequencyCount.boyerMooreCount`. Trace a right-to-left comparison and a bad-character shift. Then show the independent index check in `FrequencyIntegrationTest`.
+4. In VS Code, show `FrequencyCount.countWord`. Follow its call to BoyerMoore.evaluateFrequency and trace a right-to-left comparison and a bad-character shift. Then show the independent index check in `FrequencyIntegrationTest`.
 5. In the advisor desk, select Toronto and start a refresh with discovery unchecked. Show the result and rebuilt corpus.
 
 Run `./test-local.command` for verification. The tests use saved fixtures and local servers. First-time builds may need internet access for Maven dependencies and plugins.
 
 ## Group documentation
 
-My section documents the shared index integration and the Assignment 3 Boyer–Moore word counter. Other members' final ownership remains for the group to complete. Historical team performance measurements are labelled as baseline results. The personal report, slides, speaker notes and demo script cover the Boyer–Moore revision in commit df4f2ae. The screenshots show the earlier portal run.
+My section documents the shared index integration and the page word count using Meng Wang’s shared matcher. Other members' final ownership remains for the group to complete. Historical team performance measurements are labelled as baseline results. The personal report, slides, speaker notes and demo script cover the shared matcher and the document lookup in Corpus. The screenshots show the earlier portal run.
 
 Editable personal materials: [Word report, PowerPoint slides and demo notes](peng-materials/README.md).

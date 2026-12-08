@@ -559,7 +559,7 @@ public final class SearchService {
                           KeywordRanker ranker) {
         Engine(Corpus corpus) {
             this(corpus, new SpellChecker(corpus.vocabulary()), new WordCompletion(corpus.vocabulary()),
-                    new FrequencyCount(corpus.index()), new KeywordRanker());
+                    new FrequencyCount(corpus), new KeywordRanker());
         }
     }
 }
