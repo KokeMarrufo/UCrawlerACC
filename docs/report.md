@@ -124,7 +124,7 @@ We did not pad the small universities with guessed data. Closing the gap needs a
 | Nodes | 33,269 | 33,268 |
 | Heap | 4.76 MB | 1.06 MB |
 | Build | 29–36 ms | 31–47 ms (build, then `balance()`) |
-| Time per top-8 completion | 4.3–5.6 µs | 2.6–2.9 µs |
+| Time per top-8 completion | 0.0043–0.0056 ms | 0.0026–0.0029 ms |
 | Nodes visited per lookup (average / worst) | 7.7 / word length | 14.5 / 35 (33.6 / 72 if built in alphabetical order without `balance()`) |
 
 We kept the trie. The TST uses about 4.5 times less memory and completes faster, but both answer in microseconds, and under 5 MB is not a constraint for the portal. The deciding reason is that spell checking walks the same trie: `withinDistance` and `fuzzyCompletions` carry one edit-distance row per edge, and every trie edge is exactly one letter. In a TST only middle links consume a letter, so those walks would have to be rewritten, and keeping both structures would use more memory, not less. The trie's shape also does not depend on insertion order.
