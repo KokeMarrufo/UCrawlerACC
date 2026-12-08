@@ -23,8 +23,11 @@ import java.util.function.Predicate;
  * Search frequency: which words have been searched and how many times.
  *
  * <ul>
- *   <li>A hash map of word → times searched, across all alumni. "Trending" is its top k, taken
- *       from a heap built over the map.</li>
+ *   <li>A red-black tree ({@link RedBlackTree}, adapted from the course lab) of word → times
+ *       searched, across all alumni. A node holds the word together with its count, and a
+ *       repeated search updates that node. The tree is self-balancing, so counting a word is
+ *       O(log u) for u distinct words, and an in-order walk lists the words alphabetically.
+ *       "Trending" is its top k, taken from a heap built over the tree's entries.</li>
  *   <li>Each user's recent queries in a bounded deque (newest first, no repeats), so the search
  *       bar can offer "search again".</li>
  * </ul>
@@ -36,7 +39,7 @@ public final class SearchFrequency {
 
     private final Path file;
     private final Path historyFile;
-    private final Map<String, Integer> counts = new HashMap<>();
+    private final RedBlackTree counts = new RedBlackTree();
     private final Map<String, Deque<String>> recent = new HashMap<>();
 
     public SearchFrequency(Path file) {
@@ -60,7 +63,7 @@ public final class SearchFrequency {
                 try {
                     int count = Integer.parseInt(line.substring(tab + 1).trim());
                     if (!word.isEmpty() && count > 0) {
-                        counts.put(word, count);
+                        counts.insert(word, count);
                     }
                 } catch (NumberFormatException ex) {
                     System.err.println("Skipping search-frequency line: " + line);
@@ -95,7 +98,7 @@ public final class SearchFrequency {
         if (words != null) {
             for (String word : words) {
                 if (word != null && !word.isBlank()) {
-                    counts.merge(word, 1, Integer::sum);
+                    counts.insert(word, counts.get(word) + 1);
                     changed = true;
                 }
             }
@@ -127,7 +130,7 @@ public final class SearchFrequency {
     }
 
     public synchronized int count(String word) {
-        return word == null ? 0 : counts.getOrDefault(word, 0);
+        return counts.get(word);
     }
 
     /** Every searched word, most searched first. */
@@ -142,13 +145,7 @@ public final class SearchFrequency {
      * corpus) and recent queries that look like markup. Returns how many words were removed.
      */
     public synchronized int prune(Predicate<String> dropWord) throws IOException {
-        int removed = 0;
-        for (Iterator<String> it = counts.keySet().iterator(); it.hasNext(); ) {
-            if (dropWord.test(it.next())) {
-                it.remove();
-                removed++;
-            }
-        }
+        int removed = counts.removeIf(dropWord);
         boolean historyChanged = false;
         for (Deque<String> queries : recent.values()) {
             historyChanged |= queries.removeIf(query -> query.indexOf('<') >= 0 || query.indexOf('>') >= 0);

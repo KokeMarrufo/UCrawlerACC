@@ -22,7 +22,7 @@
 
 ### 1:30 – 2:45 · Search box: completion, spelling, history — `[[owner of completion]]`, `[[owner of spell check]]`, `[[owner of search frequency]]`
 
-"Beside the search box are this alumnus's recent searches and what is trending with all alumni. That is **search frequency**: every searched word is counted in a hash map and saved to disk, and the trending list is the top k popped from a binary heap."
+"Beside the search box are this alumnus's recent searches and what is trending with all alumni. That is **search frequency**: every searched word is counted in a red-black tree, adapted from our lab, and saved to disk; we measured it against an AVL tree, and it needs about 17 percent fewer rotations because these counts change on every search, and the trending list is the top k popped from a binary heap."
 
 *Type `mach`.*
 

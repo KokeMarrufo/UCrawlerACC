@@ -32,7 +32,7 @@ Alumni can also create their own account on the landing page. The old `admin`/`a
 mvn test
 ```
 
-There are 249 JUnit 5 tests. None of them touch the network: the crawler tests use a fake site and a local HTTP server, and the portal tests start a real server on a free port with a temporary data folder.
+There are 262 JUnit 5 tests. None of them touch the network: the crawler tests use a fake site and a local HTTP server, and the portal tests start a real server on a free port with a temporary data folder.
 
 ## Demo walkthrough (the whole flow, about 7 minutes)
 
@@ -80,12 +80,14 @@ mvn -q compile exec:java -Dexec.mainClass=finder.sources.CrawlMain -Dexec.args="
 mvn -q compile exec:java -Dexec.mainClass=finder.sources.CrawlMain -Dexec.args="windsor --discover"
 mvn -q compile exec:java -Dexec.mainClass=finder.sources.CrawlMain -Dexec.args="import data/import/combined-programs.csv alberta windsor mcgill"
 mvn -q compile exec:java -Dexec.mainClass=finder.analysis.IndexBenchmark
+mvn -q compile exec:java -Dexec.mainClass=finder.analysis.TrieBenchmark
+mvn -q compile exec:java -Dexec.mainClass=finder.analysis.SearchTreeBenchmark
 ```
 
 - A refresh fetches each program page again (plain HTTP with timeouts, retries and a size cap), parses it, and saves a compact snapshot under `data/pages/<university>/`. The university's scraper also reads each downloaded page and fills catalog fields that are still empty (for Alberta: maximum time, admission average, English requirement); nothing is overwritten. If a page fails, its old snapshot is kept. The catalog CSV is replaced atomically and never with an empty file.
 - `--discover` also walks the university's program listing (breadth-first, same host and path prefix only) to add new programs. Existing rows are never dropped.
 - Known limitation: the UBC listing needs a browser (see [UBC listing with Selenium](#ubc-listing-with-selenium)), and so does the Alberta listing (see [Alberta listing with Selenium](#alberta-listing-with-selenium)). The McGill listing is built with JavaScript, so `--discover` cannot read it. Its program list comes from the group's combined export in `data/import/`. Refreshing program pages works for all five universities without a browser.
-- `IndexBenchmark` times a full scan against an index lookup. It is a measurement for the report and is not part of the portal.
+- `IndexBenchmark` times a full scan against an index lookup, `TrieBenchmark` compares the completion trie with the lab's ternary search trie (`TST`), and `SearchTreeBenchmark` compares the red-black tree used for search frequency with the AVL tree. They are measurements for the report and are not part of the portal.
 
 ## Alberta listing with Selenium
 
@@ -151,12 +153,13 @@ Without a limit, the live Selenium crawl finds about 90 UBC programs (both facul
 |---|---|
 | `finder.sources` | One adapter module per university (`ubc`, `toronto`, `alberta`, `windsor`, `mcgill`), the crawl pipeline, the combined-export importer and the CLI |
 | `finder.crawl` | Breadth-first web crawler, HTTP fetcher, page store, CSV reading and atomic writing |
-| `finder.text` | HTML parser, tokenizer, AVL tree, trie, edit distance, spell checker, word completion |
-| `finder.index` | Inverted index, per-page frequency count, search frequency |
+| `finder.text` | HTML parser, tokenizer, AVL tree, trie, ternary search trie (benchmark only), edit distance, spell checker, word completion |
+| `finder.index` | Inverted index, per-page frequency count, search frequency (red-black tree) |
 | `finder.rank` | Binary heap, keyword ranking, merge sort, value weights |
 | `finder.regex` | Form and data validation, extraction of facts from page text |
 | `finder.universities` | The searchable corpus built from all five universities |
 | `finder.match` | `ProgramFit`: the *Fits my budget* filters and score used by search |
+| `finder.analysis` | Measurements for the report, not used by the portal: `IndexBenchmark`, `TrieBenchmark`, `SearchTreeBenchmark`, and the `Measure` timing helpers |
 | `finder.portal` | HTTP server and routing (`PortalServer`), route handlers (`AccountRoutes`, `AlumniRoutes`, `AdvisorRoutes`, `ApiRoutes`), one view class per page, sessions, accounts, applications |
 
 `docs/report.md` maps each feature to its classes and data structures, `docs/presentation.md` is the presentation script, and `docs/defense-answers.md` has prepared answers for the question round.
