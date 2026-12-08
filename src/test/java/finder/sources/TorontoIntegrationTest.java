@@ -39,6 +39,12 @@ class TorontoIntegrationTest {
         assertFalse(page.html().contains("menu"));
         assertFalse(page.html().contains("badscript"));
         assertTrue(HtmlParser.parseHtml(page.html()).text().contains("Apply here"));
+        String rolePage = html().replace("<main>", "<div role='main'><div>").replace("</main>", "</div></div><p>outside text</p>");
+        var role = new TorontoParser().parse(rolePage, URL);
+        assertEquals(page.overview(), role.overview());
+        assertFalse(role.html().contains("outside text"));
+        assertEquals("Science", new TorontoParser().parse(
+                html().replace("main>", "article>"), URL).title());
         assertThrows(IllegalArgumentException.class,
                 () -> new TorontoParser().parse("<main><h1>Access denied</h1>" + "x".repeat(250) + "</main>", URL));
         assertThrows(IllegalArgumentException.class, () -> new TorontoParser().parse("<html>blank</html>", URL));

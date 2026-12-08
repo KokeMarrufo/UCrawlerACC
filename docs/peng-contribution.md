@@ -10,7 +10,7 @@ I am responsible for University of Toronto crawling and data integration, Toront
 
 `TorontoCrawler` groups degree records by normalized source URL and uses the shared HTTP fetcher once per source page. Each degree keeps its own ID and snapshot. Robots rules, delay, cancellation and the page limit are respected. A failed fetch leaves the old snapshot available.
 
-`TorontoParser` uses the Jsoup library to select the main content, remove navigation and scripts, and reject unusable pages. The shared storage and HTML parser load the result. Two missing MBA bodies are restored from original text snapshots, with their source URLs and capture times preserved.
+`TorontoParser` selects the Toronto main section and uses the shared HtmlParser to remove non-content blocks, extract the title and read the overview. It rejects empty or blocked pages. The shared storage and HTML parser load the result. Two missing MBA bodies are restored from original text snapshots, with their source URLs and capture times preserved.
 
 The discovery merge preserves existing degrees that share a URL. The Toronto catalog writer keeps the 38-column format. Refreshing text does not replace the detailed CSV fees or dates. Missing or non-comparable values stay empty. Discovery adds basic page information; it does not fill all 38 fields for new degrees.
 

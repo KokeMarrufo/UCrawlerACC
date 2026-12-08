@@ -1,8 +1,7 @@
 package finder.sources.toronto;
 
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Element;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import finder.text.HtmlParser;
 import java.nio.file.Path;
 import java.nio.file.Files;
@@ -39,49 +38,80 @@ public final class TorontoParser {
         return new HtmlParser.ParsedPage(expectedUrl, title, "", text, captured);
     }
 
+    private static final Pattern TAG = Pattern.compile(
+            "(?is)<(/?)([a-z][a-z0-9:-]*)\\b((?:[^>\"']++|\"[^\"]*\"|'[^']*')*)>");
+    private static final Pattern ATTRIBUTE = Pattern.compile(
+            "(?i)([^\\s=/]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))");
+    private static final Pattern CONTROLS = Pattern.compile(
+            "(?is)<(header|form|button)\\b[^>]*>.*?</\\1\\s*>");
+    private static final Pattern HEADING = Pattern.compile("(?is)<h([1-6])\\b[^>]*>(.*?)</h\\1\\s*>");
+
     public ParsedPage parse(String html, String url) {
-        Document document = Jsoup.parse(html, url);
-        Element main = document.selectFirst("main,[role=main],article");
-        if (main == null) {
-            throw new IllegalArgumentException("The Toronto page has no main content.");
-        }
-        main.select("script,style,nav,header,footer,form,button,noscript").remove();
-        Element heading = main.selectFirst("h1");
-        String text = main.text();
-        if (heading == null || text.length() < 200
-                || heading.text().matches("(?i).*(not found|access denied|just a moment|error).*")
+        String content = mainContent(HtmlParser.stripNonContent(html == null ? "" : html));
+        String title = HtmlParser.title(content);
+        String text = HtmlParser.visibleText(content);
+        if (title.isBlank() || text.length() < 200
+                || title.matches("(?i).*(not found|access denied|just a moment|error).*")
                 || text.contains("Verifying you are human")) {
             throw new IllegalArgumentException("The Toronto page is empty or unavailable.");
         }
-        String overview = section(main, "Program Overview");
-        Document clean = Document.createShell(url);
-        clean.title(heading.text());
-        if (!overview.isEmpty()) {
-            clean.head().appendElement("meta").attr("name", "description").attr("content", overview);
-        }
-        // A main wrapper prevents the shared compactor from falling back to page navigation.
-        clean.body().appendElement("main").html(main.html());
-        return new ParsedPage(heading.text(), overview, clean.outerHtml());
+
+        String overview = overview(content);
+        String clean = "<html><head><title>" + escape(title) + "</title>"
+                + "<meta name=\"description\" content=\"" + escape(overview) + "\"></head>"
+                + "<body><main>" + content + "</main></body></html>";
+        return new ParsedPage(title, overview, clean);
     }
 
-    private String section(Element main, String name) {
-        for (Element heading : main.select("h2,h3,h4")) {
-            if (!heading.text().equalsIgnoreCase(name)) {
+    private static String mainContent(String html) {
+        Matcher tags = TAG.matcher(html);
+        while (tags.find()) {
+            String name = tags.group(2);
+            if (!tags.group(1).isEmpty() || !(name.equalsIgnoreCase("main")
+                    || name.equalsIgnoreCase("article") || hasMainRole(tags.group(3)))) {
                 continue;
             }
-            StringBuilder result = new StringBuilder();
-            for (Element element = heading.nextElementSibling(); element != null; element = element
-                    .nextElementSibling()) {
-                if (element.normalName().matches("h[1-6]")) {
-                    break;
-                }
-                if (!element.text().isBlank()) {
-                    result.append(element.text()).append('\n');
+            int start = tags.end();
+            int depth = 1;
+            while (tags.find()) {
+                if (name.equalsIgnoreCase(tags.group(2))) {
+                    depth += tags.group(1).isEmpty() ? 1 : -1;
+                    if (depth == 0) {
+                        return CONTROLS.matcher(html.substring(start, tags.start())).replaceAll(" ");
+                    }
                 }
             }
-            return result.toString().trim();
+        }
+        throw new IllegalArgumentException("The Toronto page has no complete main content.");
+    }
+
+    private static boolean hasMainRole(String attributes) {
+        Matcher attr = ATTRIBUTE.matcher(attributes);
+        while (attr.find()) {
+            if (attr.group(1).equalsIgnoreCase("role")) {
+                return "main".equalsIgnoreCase(attr.group(2)) || "main".equalsIgnoreCase(attr.group(3))
+                        || "main".equalsIgnoreCase(attr.group(4));
+            }
+        }
+        return false;
+    }
+
+    private static String overview(String html) {
+        Matcher headings = HEADING.matcher(html);
+        while (headings.find()) {
+            int level = Integer.parseInt(headings.group(1));
+            if (level >= 2 && level <= 4
+                    && HtmlParser.visibleText(headings.group(2)).equalsIgnoreCase("Program Overview")) {
+                int start = headings.end();
+                int end = headings.find() ? headings.start() : html.length();
+                return HtmlParser.visibleText(html.substring(start, end));
+            }
         }
         return "";
+    }
+
+    private static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 
     public record ParsedPage(String title, String overview, String html) {

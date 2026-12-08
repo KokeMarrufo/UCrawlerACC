@@ -22,7 +22,7 @@ Each site has different listing markup and page layouts. `UniversitySource` is t
 ## HTML parser
 
 **How do the shared parser and Toronto parser work together?**
-`TorontoParser` uses the Jsoup library during Toronto refresh to select main content, remove navigation and scripts, extract the overview and reject unusable pages. Peng wrote this site-specific adaptation, not the Jsoup library. The shared `PageStore` and `HtmlParser` then save and load the result.
+`TorontoParser` uses the shared HtmlParser during refresh. Peng’s Toronto adapter selects the main content and overview section and rejects unusable pages. The shared `PageStore` and `HtmlParser` then save and load the result.
 
 `HtmlParser` itself uses regular expressions in stages. Remove comments and `<head>`; start at `<main>` or the skip-link target when the page has one; remove `script`, `style`, `noscript`, `svg`, `template`, `iframe`, `nav` and `footer` blocks; turn block tags into spaces; strip the remaining tags; decode entities. The attribute pattern `(?:[^>"']|"[^"]*"|'[^']*')*` respects quotes, so a `>` inside an attribute (Windsor's Alpine.js handlers) doesn't end the tag. Meta values are read attribute by attribute, so `content="Master's degree"` keeps its apostrophe.
 

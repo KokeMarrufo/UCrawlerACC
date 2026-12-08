@@ -57,7 +57,7 @@ The combined export in `data/import/combined-programs.csv` (408 programs, 51 col
 
 ### Peng Guo: Toronto integration
 
-The Toronto refresh currently uses Jsoup to clean program HTML. My crawler, parser, and page word counts are documented in [my contribution notes](peng-contribution.md).
+The Toronto refresh uses the shared HtmlParser to extract text from the Toronto content area. My crawler, parser, and page word counts are documented in [my contribution notes](peng-contribution.md).
 
 ## 3. Additional features (beyond the required list)
 

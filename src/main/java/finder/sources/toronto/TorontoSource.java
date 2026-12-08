@@ -34,7 +34,7 @@ public final class TorontoSource extends UniversitySource {
 
     @Override
     public String crawlerDescription() {
-        return "HTTP discovery; Toronto refresh groups shared URLs and parses main content with Jsoup";
+        return "HTTP discovery; Toronto refresh groups shared URLs and uses the shared HTML parser";
     }
 
     @Override public String id() { return "toronto"; }
